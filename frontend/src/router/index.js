@@ -4,6 +4,8 @@ import HomePage from '@/pages/home/HomePage.vue'
 import LoginPage from '@/pages/login/LoginPage.vue'
 import AboutPage from '@/pages/about/AboutPage.vue' // A nossa página de teste
 import SingleplayerGamePage from '@/pages/game/SinglePlayerGamePage.vue'
+import Register from '@/pages/register/Register.vue' // Ajusta o caminho se necessário
+import Profile from '@/pages/profile/Profile.vue' // <--- Importar
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -32,6 +34,17 @@ const router = createRouter({
       name: 'singleplayer',
       component: SingleplayerGamePage,
       meta: { title: 'Bisca DAD - Jogo Singleplayer' },
+    },
+    // Dentro do array routes:
+    {
+      path: '/register',
+      name: 'register',
+      component: Register
+    },
+    {
+      path: '/profile',
+      name: 'profile',
+      component: Profile,
     },
   ],
 })
