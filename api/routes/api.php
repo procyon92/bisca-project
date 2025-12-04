@@ -3,6 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\UserController; // <--- 1. Importante: Importar o UserController
 
 /*
 |--------------------------------------------------------------------------
@@ -36,4 +37,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/users/me', function (Request $request) {
         return $request->user();
     });
+
+    // --- A ROTA QUE TE FALTA ---
+    // Isto cria automaticamente as rotas para index, show, update, etc.
+    // Incluindo o PUT /api/users/{id} que o teu erro 404 está a pedir.
+    Route::apiResource('users', UserController::class);
 });
+
+Route::post('/register', [AuthController::class, 'register']);

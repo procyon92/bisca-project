@@ -12,43 +12,58 @@
 
         <nav class="flex items-center gap-6 text-sm font-medium">
 
-          <RouterLink
-            to="/"
-            class="transition-colors hover:text-foreground/80 text-foreground/60"
-            active-class="text-foreground font-bold"
-          >
+          <RouterLink to="/" class="transition-colors hover:text-foreground/80 text-foreground/60"
+            active-class="text-foreground font-bold">
             Home
           </RouterLink>
 
-          <RouterLink
-            to="/about-test"
-            class="transition-colors hover:text-foreground/80 text-foreground/60"
-            active-class="text-foreground font-bold"
-          >
+          <RouterLink to="/about-test" class="transition-colors hover:text-foreground/80 text-foreground/60"
+            active-class="text-foreground font-bold">
             Debug
           </RouterLink>
 
           <div v-if="!authStore.isLoggedIn">
-            <RouterLink
-              to="/login"
-              class="transition-colors hover:text-foreground/80 text-foreground/60"
-              active-class="text-foreground font-bold"
-            >
+            <RouterLink to="/login" class="transition-colors hover:text-foreground/80 text-foreground/60"
+              active-class="text-foreground font-bold">
               Login
             </RouterLink>
           </div>
 
           <div v-else class="flex items-center gap-4 border-l pl-6 ml-2">
-            <div class="flex flex-col items-end">
-                <span class="text-xs text-muted-foreground">Olá,</span>
-                <span class="font-bold text-foreground leading-none">{{ authStore.userName }}</span>
-            </div>
 
-            <button
-                @click="handleLogout"
-                class="text-red-500 hover:text-red-700 font-bold text-xs uppercase tracking-wider border border-red-200 px-3 py-1 rounded hover:bg-red-50 transition-all"
-            >
-                Sair
+            <RouterLink to="/profile"
+              class="flex items-center gap-3 hover:bg-slate-100 p-2 rounded-lg transition-colors cursor-pointer group"
+              title="Ver o meu perfil">
+
+              <div
+                class="relative h-10 w-10 overflow-hidden rounded-full border border-slate-200 shadow-sm group-hover:border-indigo-300 transition-colors">
+                <img :src="userPhotoUrl" alt="Avatar" class="h-full w-full object-cover" @error="handleImageError" />
+              </div>
+
+              <div class="flex flex-col items-end">
+                <span
+                  class="font-bold text-foreground text-sm leading-none mb-1 group-hover:text-indigo-600 transition-colors">
+                  {{ authStore.user?.nickname || authStore.userName }}
+                </span>
+
+                <div class="flex items-center gap-1 bg-yellow-100 px-2 py-0.5 rounded-full border border-yellow-200">
+                  <span class="text-xs font-bold text-yellow-700">
+                    {{ authStore.user?.coins_balance ?? 0 }}
+                  </span>
+                  <span class="text-[10px]">💰</span>
+                </div>
+              </div>
+            </RouterLink>
+
+            <button @click="handleLogout" class="ml-2 text-slate-400 hover:text-red-600 transition-colors p-2"
+              title="Terminar Sessão">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                class="lucide lucide-log-out">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" x2="9" y1="12" y2="12" />
+              </svg>
             </button>
           </div>
 
@@ -64,6 +79,7 @@
 </template>
 
 <script setup>
+import { computed } from 'vue' // <--- 1. Importar computed
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 import CardPreloader from '@/components/CardPreloader.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -74,9 +90,32 @@ const router = useRouter()
 // Inicializar verificação de token
 authStore.checkAuth()
 
+// --- 2. Lógica da Imagem ---
+const userPhotoUrl = computed(() => {
+  const user = authStore.user;
+
+  // 1. Se tiver foto na BD, usa a foto
+  if (user && user.photo_avatar_filename) {
+    return `http://localhost:8000/storage/photos/${user.photo_avatar_filename}`
+  }
+
+  // 2. Se NÃO tiver foto, gera uma com as iniciais (Sem precisares de ficheiros!)
+  const name = user && user.name ? user.name.replace(' ', '+') : 'User';
+
+  // Isto cria uma imagem com as iniciais, fundo azul e texto branco
+  return `https://ui-avatars.com/api/?name=${name}&background=0D8ABC&color=fff&size=128&bold=true`
+})
+
+
+const handleImageError = (e) => {
+  const user = authStore.user;
+  const name = user && user.name ? user.name.replace(' ', '+') : 'User';
+  e.target.src = `https://ui-avatars.com/api/?name=${name}&background=0D8ABC&color=fff&size=128&bold=true`
+}
+
 // Função de Logout
 const handleLogout = () => {
-    authStore.logout()
-    router.push('/login')
+  authStore.logout()
+  router.push('/login')
 }
 </script>
