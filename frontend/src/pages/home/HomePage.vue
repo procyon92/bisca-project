@@ -54,31 +54,34 @@
         </CardFooter>
       </Card>
 
-      <Card class="w-full shadow-sm border-2 bg-slate-50/50 opacity-90">
+      <Card class="w-full shadow-lg hover:shadow-xl transition-shadow border-indigo-500/20">
         <CardHeader class="space-y-1">
-          <div class="flex justify-center mb-2 text-4xl grayscale opacity-70">🌍</div>
-          <CardTitle class="text-2xl font-bold text-center text-slate-600">Multiplayer</CardTitle>
+          <div class="flex justify-center mb-2 text-4xl">🌍</div>
+          <CardTitle class="text-2xl font-bold text-center text-slate-800">Multiplayer</CardTitle>
           <CardDescription class="text-center">
-            Desafia amigos ou jogadores online.
+            Desafia jogadores reais em tempo real.
           </CardDescription>
         </CardHeader>
         
-        <CardContent class="flex flex-col items-center justify-center h-64 gap-6">
-           <div class="relative flex items-center justify-center h-24 w-24 rounded-full bg-slate-100 border-4 border-white shadow-inner">
-             <span class="text-4xl">⌛</span>
+        <CardContent class="flex flex-col items-center justify-center h-48 gap-4 pt-4">
+           <div class="relative flex items-center justify-center h-20 w-20 rounded-full bg-indigo-50 text-indigo-600 shadow-sm animate-pulse-slow">
+             <span class="text-4xl">⚔️</span>
            </div>
            
            <div class="text-center space-y-1">
-             <p class="font-medium text-slate-800">Em Desenvolvimento</p>
-             <p class="text-sm text-muted-foreground max-w-[200px]">
-               Em breve.
+             <p class="font-medium text-slate-800">Modo Online</p>
+             <p class="text-sm text-muted-foreground max-w-[240px]">
+               Cria uma sala privada ou junta-te a jogos existentes no Lobby.
              </p>
            </div>
         </CardContent>
 
         <CardFooter>
-          <Button disabled class="w-full text-lg h-12 bg-slate-200 text-slate-400 cursor-not-allowed hover:bg-slate-200">
-            Brevemente...
+          <Button 
+            class="w-full text-lg h-12 bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-md transition-all active:scale-95"
+            @click="goToLobby"
+          >
+            Entrar no Lobby 🚀
           </Button>
         </CardFooter>
       </Card>
@@ -104,6 +107,10 @@ import {
 
 const router = useRouter()
 const gameStore = useGameStore()
+
+const goToLobby = () => {
+  router.push('/lobby')
+}
 
 const startGame = () => {
   gameStore.setupGame()

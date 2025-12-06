@@ -6,6 +6,8 @@ import AboutPage from '@/pages/about/AboutPage.vue' // A nossa página de teste
 import SingleplayerGamePage from '@/pages/game/SinglePlayerGamePage.vue'
 import Register from '@/pages/register/Register.vue' // Ajusta o caminho se necessário
 import Profile from '@/pages/profile/Profile.vue' // <--- Importar
+import MultiplayerLobbyPage from '@/pages/game/MultiplayerLobbyPage.vue'
+import MultiplayerGamePage from '@/pages/game/MultiplayerGamePage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -39,16 +41,27 @@ const router = createRouter({
     {
       path: '/register',
       name: 'register',
-      component: Register
+      component: Register,
     },
     {
       path: '/profile',
       name: 'profile',
       component: Profile,
     },
+    {
+      path: '/lobby',
+      name: 'lobby',
+      component: MultiplayerLobbyPage,
+      meta: { title: 'Lobby - Bisca DAD' },
+    },
+    {
+      path: '/game/multiplayer',
+      name: 'multiplayer-game',
+      component: MultiplayerGamePage,
+      meta: { title: 'Jogo Online - Bisca DAD' }
+    },
   ],
 })
-
 
 router.beforeEach((to, from, next) => {
   document.title = to.meta.title || 'Bisca DAD'
