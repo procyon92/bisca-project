@@ -22,6 +22,17 @@
             Debug
           </RouterLink>
 
+          <RouterLink v-if="authStore.isLoggedIn && authStore.user?.type === 'P'" to="/history"
+            class="transition-colors hover:text-foreground/80 text-foreground/60"
+            active-class="text-foreground font-bold">
+            History
+          </RouterLink>
+
+          <RouterLink v-if="authStore.user?.type === 'A'" to="/admin/history"
+            class="transition-colors text-red-600 hover:text-red-800 font-bold" active-class="underline">
+            Global History
+          </RouterLink>
+
           <div v-if="!authStore.isLoggedIn">
             <RouterLink to="/login" class="transition-colors hover:text-foreground/80 text-foreground/60"
               active-class="text-foreground font-bold">
@@ -40,18 +51,24 @@
                 <img :src="userPhotoUrl" alt="Avatar" class="h-full w-full object-cover" @error="handleImageError" />
               </div>
 
-              <div class="flex flex-col items-end">
+              <div class="flex flex-col items-end justify-center">
                 <span
-                  class="font-bold text-foreground text-sm leading-none mb-1 group-hover:text-indigo-600 transition-colors">
-                  {{ authStore.user?.nickname || authStore.userName }}
+                  class="font-bold text-foreground text-sm leading-none group-hover:text-indigo-600 transition-colors">
+                  {{ (authStore.user?.nickname && authStore.user.nickname !== 'null') ? authStore.user.nickname :
+                    authStore.userName }}
                 </span>
+                <span class="text-[10px] text-slate-400">Ver Perfil</span>
+              </div>
+            </RouterLink>
 
-                <div class="flex items-center gap-1 bg-yellow-100 px-2 py-0.5 rounded-full border border-yellow-200">
-                  <span class="text-xs font-bold text-yellow-700">
-                    {{ authStore.user?.coins_balance ?? 0 }}
-                  </span>
-                  <span class="text-[10px]">💰</span>
-                </div>
+            <RouterLink v-if="authStore.user?.type !== 'A'" to="/store" title="Comprar Moedas">
+              <div
+                class="flex items-center gap-1 bg-yellow-100 px-2 py-1 rounded-full border border-yellow-200 hover:bg-yellow-200 cursor-pointer transition-colors shadow-sm">
+                <span class="text-xs font-bold text-yellow-700">
+                  {{ authStore.user?.coins_balance ?? 0 }}
+                </span>
+                <span class="text-[10px]">💰</span>
+                <span class="text-[10px] text-yellow-800 font-bold ml-1">+</span>
               </div>
             </RouterLink>
 
