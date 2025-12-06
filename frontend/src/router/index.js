@@ -58,27 +58,30 @@ const router = createRouter({
       component: MultiplayerLobbyPage,
       meta: { title: 'Lobby - Bisca DAD' },
     },
+
     {
       path: '/game/multiplayer',
       name: 'multiplayer-game',
       component: MultiplayerGamePage,
-      meta: { title: 'Jogo Online - Bisca DAD' }
+      meta: { title: 'Jogo Online - Bisca DAD' },
+    },
+    {
       path: '/store',
       name: 'store',
       component: Store,
-      meta: { requiresAuth: true }
+      meta: { requiresAuth: true },
     },
     {
       path: '/history',
       name: 'history',
       component: History,
-      meta: { requiresAuth: true }
+      meta: { requiresAuth: true },
     },
     {
       path: '/admin/history',
       name: 'admin-history',
       component: GlobalHistory,
-      meta: { requiresAuth: true } // Podes adicionar lógica extra para verificar admin
+      meta: { requiresAuth: true }, // Podes adicionar lógica extra para verificar admin
     },
   ],
 })

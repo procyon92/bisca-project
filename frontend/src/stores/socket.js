@@ -31,6 +31,11 @@ export const useSocketStore = defineStore('socket', () => {
     socket.emit('join-game', gameId)
   }
 
+  const playCard = (gameId, card) => {
+    console.log('[Socket] A jogar carta:', card)
+    socket.emit('play-card', gameId, card)
+  }
+
   // Inicializa os listeners (chamado no App.vue)
   const initSocket = () => {
     socket.on('connect', () => {
@@ -61,6 +66,11 @@ export const useSocketStore = defineStore('socket', () => {
       })
     }
 
+    socket.on('game-update', (game) => {
+      console.log('[Socket] Jogo atualizado:', game)
+      gameStore.activeMultiplayerGame = game
+    })
+
     // --- LISTENERS MULTIPLAYER ---
 
     // Receber lista de jogos do servidor
@@ -88,6 +98,7 @@ export const useSocketStore = defineStore('socket', () => {
     emitJoin,
     createGame,
     joinGame,
+    playCard,
     initSocket,
   }
 })
