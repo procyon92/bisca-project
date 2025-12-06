@@ -2,22 +2,22 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User; // <--- Importante: Falta isto para criar utilizadores
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash; // <--- Importante: Falta isto para encriptar a password
+use App\Models\User;
 use App\Models\CoinTransaction;
 use App\Models\CoinTransactionType;
-use Illuminate\Support\Facades\DB; // Para usar transações de base de dados
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 
 class AuthController extends Controller
 {
     /**
-     * Regista um novo utilizador (Jogador).
+     * Regista um novo utilizador (Jogador) + Dá Bónus.
      */
     public function register(Request $request)
     {
-        // 1. Validar os dados
+        // 1. Validar os dados de entrada
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
@@ -26,15 +26,14 @@ class AuthController extends Controller
             'photo' => 'nullable|image|max:4096',
         ]);
 
-        // Tratar da foto (igual ao que já tinhas)
+        // Tratar do upload da foto (se existir)
         $photoFilename = null;
         if ($request->hasFile('photo')) {
             $path = $request->file('photo')->store('photos', 'public');
             $photoFilename = basename($path);
         }
 
-        // 2. Usar DB Transaction para garantir que cria User + Moedas ao mesmo tempo
-        // Se um falhar, o outro não é criado.
+        // 2. Transação de Base de Dados (Cria User + Bónus ou falha tudo)
         $user = DB::transaction(function () use ($validated, $photoFilename) {
 
             // A. Criar o Utilizador com 10 moedas
@@ -43,30 +42,31 @@ class AuthController extends Controller
                 'email' => $validated['email'],
                 'nickname' => $validated['nickname'],
                 'password' => Hash::make($validated['password']),
-                'type' => 'P',
-                'coins_balance' => 10, // <--- AQUI ESTÁ O BÓNUS DE REGISTO [cite: 51, 78]
+                'type' => 'P',           // Player
+                'coins_balance' => 10,   // Saldo inicial (Bónus)
                 'blocked' => 0,
                 'photo_avatar_filename' => $photoFilename,
             ]);
 
-            // B. Criar o Registo na Tabela de Transações (Obrigatório pelo enunciado [cite: 58])
-            // Procura o tipo de transação "bonus" (ou como estiver na tua BD)
-            $bonusType = CoinTransactionType::where('name', 'bonus')->first();
+            // B. Registar o Bónus no Histórico (Requisito obrigatório)
+            // Tenta encontrar o tipo 'bonus', se não existir cria um genérico
+            $bonusType = CoinTransactionType::firstOrCreate(
+                ['name' => 'bonus'],
+                ['type' => 'C'] // Crédito
+            );
 
-            // Só cria o registo se o tipo de transação existir na BD
-            if ($bonusType) {
-                CoinTransaction::create([
-                    'user_id' => $newUser->id,
-                    'coin_transaction_type_id' => $bonusType->id,
-                    'transaction_datetime' => now(),
-                    'coins' => 10, // Valor positivo porque é um crédito
-                ]);
-            }
+            CoinTransaction::create([
+                'user_id' => $newUser->id,
+                'coin_transaction_type_id' => $bonusType->id,
+                'transaction_datetime' => now(),
+                'coins' => 10, // Valor positivo
+                'custom' => json_encode(['description' => 'Welcome Bonus']),
+            ]);
 
             return $newUser;
         });
 
-        // 3. Login automático
+        // 3. Login automático após registo
         $token = $user->createToken('auth-token')->plainTextToken;
 
         return response()->json([
@@ -86,15 +86,27 @@ class AuthController extends Controller
             'password' => 'required',
         ]);
 
-        if (!Auth::attempt($credentials)) {
-            return response()->json(['message' => 'Credenciais inválidas'], 401);
+        // Verificar se o email existe primeiro
+        $user = User::where('email', $request->email)->first();
+
+        if (!$user) {
+            return response()->json([
+                'message' => 'Não existe nenhuma conta com esse email. Podes registar-te abaixo!'
+            ], 404);
         }
 
-        $user = Auth::user();
+        // Verificar password
+        if (!Hash::check($request->password, $user->password)) {
+            return response()->json([
+                'message' => 'A password está incorreta.'
+            ], 401);
+        }
 
+        // Verificar bloqueio
         if ($user->blocked) {
-            Auth::guard('web')->logout();
-            return response()->json(['message' => 'A sua conta está bloqueada. Contacte o administrador.'], 403);
+            return response()->json([
+                'message' => 'A sua conta está bloqueada. Contacte o administrador.'
+            ], 403);
         }
 
         $token = $user->createToken('auth-token')->plainTextToken;

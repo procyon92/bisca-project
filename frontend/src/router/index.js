@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth' // <--- A LINHA QUE FALTAVA
 // Importa os componentes das páginas
 import HomePage from '@/pages/home/HomePage.vue'
 import LoginPage from '@/pages/login/LoginPage.vue'
@@ -8,6 +9,9 @@ import Register from '@/pages/register/Register.vue' // Ajusta o caminho se nece
 import Profile from '@/pages/profile/Profile.vue' // <--- Importar
 import MultiplayerLobbyPage from '@/pages/game/MultiplayerLobbyPage.vue'
 import MultiplayerGamePage from '@/pages/game/MultiplayerGamePage.vue'
+import Store from '@/pages/store/Store.vue' // <--- Importar
+import History from '@/pages/history/History.vue'
+import GlobalHistory from '@/pages/history/GlobalHistory.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -59,6 +63,22 @@ const router = createRouter({
       name: 'multiplayer-game',
       component: MultiplayerGamePage,
       meta: { title: 'Jogo Online - Bisca DAD' }
+      path: '/store',
+      name: 'store',
+      component: Store,
+      meta: { requiresAuth: true }
+    },
+    {
+      path: '/history',
+      name: 'history',
+      component: History,
+      meta: { requiresAuth: true }
+    },
+    {
+      path: '/admin/history',
+      name: 'admin-history',
+      component: GlobalHistory,
+      meta: { requiresAuth: true } // Podes adicionar lógica extra para verificar admin
     },
   ],
 })
