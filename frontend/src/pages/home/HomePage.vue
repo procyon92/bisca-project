@@ -71,7 +71,7 @@
            <div class="text-center space-y-1">
              <p class="font-medium text-slate-800">Modo Online</p>
              <p class="text-sm text-muted-foreground max-w-[240px]">
-               Cria uma sala privada ou junta-te a jogos existentes no Lobby.
+               Cria uma sala ou junta-te a jogos existentes no Lobby.
              </p>
            </div>
         </CardContent>

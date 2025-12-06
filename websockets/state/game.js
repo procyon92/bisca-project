@@ -101,6 +101,50 @@ const initializeBoard = (game) => {
     console.log(`[Game #${game.id}] Started! Trump: ${game.trumpSuit}. Turn: ${game.currentTurn}`)
 }
 
+export const playCard = (gameID, userID, card) => {
+    const game = games.get(gameID)
+    if (!game || game.status !== 'playing') return null
+
+    // 1. Verificar se é a vez deste jogador
+    if (game.currentTurn !== userID) {
+        console.log(`[Game #${gameID}] Ignorado: Jogada fora de vez de ${userID}`)
+        return null
+    }
+
+    // 2. Identificar qual é a mão do jogador (P1 ou P2)
+    let hand = null
+    if (game.player1.id === userID) hand = game.player1Hand
+    else if (game.player2.id === userID) hand = game.player2Hand
+    else return null // Jogador não pertence ao jogo
+
+    // 3. Encontrar e remover a carta da mão
+    // (Usamos o ID da carta que definimos no createDeck: 'server-x')
+    const cardIndex = hand.findIndex(c => c.id === card.id)
+    if (cardIndex === -1) return null // Carta não está na mão (batota?)
+
+    // Remove da mão
+    const playedCard = hand.splice(cardIndex, 1)[0]
+
+    // 4. Adicionar à mesa
+    game.table.push({
+        ...playedCard,
+        playedBy: userID // Marcamos quem jogou para o Frontend saber desenhar "Tu" vs "Bot"
+    })
+
+    // 5. Lógica de Turno Simples (Passa a vez ao outro)
+    // (NOTA: Isto muda quando implementarmos a resolução da vaza)
+    if (game.table.length < 2) {
+        game.currentTurn = (userID === game.player1.id) ? game.player2.id : game.player1.id
+    } else {
+        // A mesa está cheia (2 cartas).
+        // Vamos deixar o turno igual por enquanto, para podermos ver as cartas.
+        // O próximo passo será "Resolver Vaza" (timer -> limpar mesa).
+        game.currentTurn = 'resolving' 
+    }
+
+    return game
+}
+
 export const getGames = () => {
     return Array.from(games.values())
 }
