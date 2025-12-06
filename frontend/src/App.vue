@@ -85,6 +85,7 @@
           </div>
 
         </nav>
+        
         <CardPreloader />
       </div>
     </header>
@@ -96,33 +97,37 @@
 </template>
 
 <script setup>
-import { computed } from 'vue' // <--- 1. Importar computed
+import { computed, onMounted } from 'vue'
 import { RouterLink, RouterView, useRouter } from 'vue-router'
-import CardPreloader from '@/components/CardPreloader.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useSocketStore } from '@/stores/socket'
+
+// IMPORTANTE: Verifica se este ficheiro existe em src/components/CardPreloader.vue
+import CardPreloader from '@/components/CardPreloader.vue'
 
 const authStore = useAuthStore()
 const router = useRouter()
+const socketStore = useSocketStore()
 
-// Inicializar verificação de token
-authStore.checkAuth()
+onMounted(() => {
+  // Verifica autenticação
+  authStore.checkAuth()
+  
+  // Inicializa o socket
+  socketStore.initSocket()
+})
 
-// --- 2. Lógica da Imagem ---
+// --- Lógica da Imagem ---
 const userPhotoUrl = computed(() => {
   const user = authStore.user;
 
-  // 1. Se tiver foto na BD, usa a foto
   if (user && user.photo_avatar_filename) {
     return `http://localhost:8000/storage/photos/${user.photo_avatar_filename}`
   }
 
-  // 2. Se NÃO tiver foto, gera uma com as iniciais (Sem precisares de ficheiros!)
   const name = user && user.name ? user.name.replace(' ', '+') : 'User';
-
-  // Isto cria uma imagem com as iniciais, fundo azul e texto branco
   return `https://ui-avatars.com/api/?name=${name}&background=0D8ABC&color=fff&size=128&bold=true`
 })
-
 
 const handleImageError = (e) => {
   const user = authStore.user;
@@ -130,7 +135,6 @@ const handleImageError = (e) => {
   e.target.src = `https://ui-avatars.com/api/?name=${name}&background=0D8ABC&color=fff&size=128&bold=true`
 }
 
-// Função de Logout
 const handleLogout = () => {
   authStore.logout()
   router.push('/login')
