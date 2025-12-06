@@ -89,17 +89,15 @@ const handleLogin = async () => {
   errorMessage.value = ''
 
   try {
-    // Chama a ação de login da store que criámos antes
     await authStore.login(credentials.value)
-
-    // Se sucesso, redireciona para a Home ou para o Jogo
     router.push('/')
   } catch (error) {
-    // Tratamento de erros da API (401, 403, etc)
-    if (error.response && error.response.status === 401) {
-      errorMessage.value = 'Email ou password incorretos.'
-    } else if (error.response && error.response.status === 403) {
-      errorMessage.value = 'A tua conta encontra-se bloqueada.'
+    // ALTERAÇÃO AQUI:
+    // Em vez de adivinhar o erro pelo código (401, 403), 
+    // usamos diretamente a mensagem que definimos no Laravel.
+
+    if (error.response && error.response.data && error.response.data.message) {
+      errorMessage.value = error.response.data.message
     } else {
       errorMessage.value = 'Erro de ligação ao servidor. Tenta novamente.'
     }
