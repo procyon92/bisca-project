@@ -94,59 +94,29 @@ return new class extends Migration
         });
 
         // NOTE: Only multiplayer games are registered
-        Schema::create('games', function (Blueprint $table) {
+Schema::create('games', function (Blueprint $table) {
             $table->id();
+            $table->enum('type', ['3', '9']);
+            $table->foreignId('player1_user_id')->constrained('users');
+            $table->foreignId('player2_user_id')->nullable()->constrained('users');
+            $table->foreignId('winner_user_id')->nullable()->constrained('users');
+            $table->foreignId('loser_user_id')->nullable()->constrained('users');
+            // Nota: Se a tua migração original usa 'unsignedBigInteger' em vez de foreignId, mantém como estava.
+            // O importante são as linhas abaixo:
 
-            // Type of game (Bisca dos 3; Bisca dos 9)
-            $table->enum('type', ['3', '9'])->default('3');
-
-            // Player 1 (usually, creates the game)
-            $table->unsignedBigInteger('player1_user_id');
-            $table->foreign('player1_user_id')->references('id')->on('users');
-
-            // Player 2 (usually, joins the game)
-            $table->unsignedBigInteger('player2_user_id');
-            $table->foreign('player2_user_id')->references('id')->on('users');
-
-            // True when the game has ended with a draw
-            $table->boolean('is_draw')->default(false);
-
-            // Winner (null when not ended, or when a draw)
-            $table->unsignedBigInteger('winner_user_id')->nullable();
-            $table->foreign('winner_user_id')->references('id')->on('users');
-
-            // Loser (null when not ended, or when a draw)
-            $table->unsignedBigInteger('loser_user_id')->nullable();
-            $table->foreign('loser_user_id')->references('id')->on('users');
-
-            // Match (null for standalone games)
-            $table->unsignedBigInteger('match_id')->nullable();
-            $table->foreign('match_id')->references('id')->on('matches');
-
-            // Game status: 'Pending', 'Playing', 'Ended', or 'Interrupted'.
-            // Pending: waiting for players
-            // Playing: in progress
-            // Ended: finished
-            // Interrupted: stopped due to technical issues (unfinished; no winner)
-            // Note: depending on the project’s implementation, some statuses may never be used.
             $table->enum('status', ['Pending', 'Playing', 'Ended', 'Interrupted']);
-
-            // Moment when the game began
-            $table->dateTime('began_at')->nullable();
-            // Moment when the game ended
+            $table->dateTime('began_at');
             $table->dateTime('ended_at')->nullable();
-            // Game total time (in seconds) = ended_at - began_at
             $table->decimal('total_time', 8, 2)->nullable();
-
-
-            // After the game ended, the total of points for player 1
             $table->integer('player1_points')->nullable();
-
-            // After the game ended, the total of points for player 2
             $table->integer('player2_points')->nullable();
-
-            // custom data
+            $table->boolean('is_draw')->default(false);
+            $table->unsignedBigInteger('match_id')->nullable();
             $table->json('custom')->nullable();
+
+            // --- AS LINHAS MÁGICAS QUE RESOLVEM OS ERROS ---
+            $table->timestamps();   // Cria 'created_at' e 'updated_at'
+            $table->softDeletes();  // Cria 'deleted_at' (Resolve o erro 500 atual)
         });
 
         Schema::create('coin_transaction_types', function (Blueprint $table) {
