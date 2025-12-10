@@ -4,11 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes; // Do G4 (Teu)
+use Illuminate\Database\Eloquent\Relations\BelongsTo; // Do G3 (Colega)
 
 class Game extends Model
 {
-    use HasFactory;
+    // Precisamos do SoftDeletes para o Admin (G5) e HasFactory para os testes
+    use HasFactory, SoftDeletes; 
 
     protected $table = 'games';
 
@@ -26,18 +28,18 @@ class Game extends Model
         'total_time',
         'player1_points',
         'player2_points',
-        'custom',           // JSON: Deck, Mãos, Trunfo, Estado da mesa
+        'custom'            // JSON: Deck, Mãos, Trunfo, Estado da mesa
     ];
 
     protected $casts = [
-        'is_draw' => 'boolean',
         'began_at' => 'datetime',
         'ended_at' => 'datetime',
-        'total_time' => 'float',
+        'is_draw' => 'boolean',
         'custom' => 'array', // Converte automaticamente JSON <-> Array PHP
+        'total_time' => 'float', // G3 usa float, vamos manter para compatibilidade
     ];
 
-    // --- Relações ---
+    // --- RELAÇÕES (Mantemos a tipagem forte do G3) ---
 
     public function player1(): BelongsTo
     {
@@ -54,9 +56,26 @@ class Game extends Model
         return $this->belongsTo(User::class, 'winner_user_id');
     }
 
+    // Adicionado pelo G3 (Necessário para a lógica de Partidas)
     public function match(): BelongsTo
     {
-        // Nota: O modelo deve chamar-se 'Match' para a tabela 'matches'
-        return $this->belongsTo(GameMatch::class, 'match_id');
+        // Nota: O modelo deve chamar-se 'GameMatch' (conforme descrição do PR) ou 'Match'
+        // Verifica se o teu colega criou 'GameMatch.php' ou 'Match.php'.
+        // O PR diz: "GameMatch.php created... renamed from Match". 
+        // Por isso, aqui deve ser GameMatch::class
+        return $this->belongsTo(GameMatch::class, 'match_id'); 
+    }
+
+    // --- SCOPES (Mantidos do G4 - Necessários para o Histórico) ---
+
+    public function scopeMultiplayer($query)
+    {
+        return $query->whereNotNull('player1_user_id')
+                     ->whereNotNull('player2_user_id');
+    }
+
+    public function scopeEnded($query)
+    {
+        return $query->where('status', 'Ended');
     }
 }
