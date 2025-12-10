@@ -6,12 +6,15 @@ import LoginPage from '@/pages/login/LoginPage.vue'
 import AboutPage from '@/pages/about/AboutPage.vue' // A nossa página de teste
 import SingleplayerGamePage from '@/pages/game/SinglePlayerGamePage.vue'
 import Register from '@/pages/register/Register.vue' // Ajusta o caminho se necessário
-import Profile from '@/pages/profile/Profile.vue' // <--- Importar
+import Profile from '@/pages/profile/Profile.vue'
 import MultiplayerLobbyPage from '@/pages/game/MultiplayerLobbyPage.vue'
 import MultiplayerGamePage from '@/pages/game/MultiplayerGamePage.vue'
-import Store from '@/pages/store/Store.vue' // <--- Importar
-import History from '@/pages/history/History.vue'
-import GlobalHistory from '@/pages/history/GlobalHistory.vue'
+import Store from '@/pages/store/Store.vue'
+import WalletHistory from '@/pages/history/WalletHistory.vue'
+import GlobalWalletHistory from '@/pages/history/GlobalWalletHistory.vue'
+import GameHistory from '@/pages/history/GameHistory.vue'
+import GlobalGameHistory from '@/pages/history/GlobalGameHistory.vue'
+import GlobalLeaderboard from '@/pages/leaderboard/GlobalLeaderboard.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -72,16 +75,34 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
-      path: '/history',
-      name: 'history',
-      component: History,
+      path: '/GameHistory', 
+      name: 'GameHistory',
+      component: GameHistory, 
+      meta: { title: 'Histórico de Jogos', requiresAuth: true }
+    },
+    {
+      path: '/admin/GameHistory',
+      name: 'admin-GameHistory',
+      component: GlobalGameHistory,
+      meta: { title: 'Histórico Global (Admin)', requiresAuth: true }
+    },
+    {
+      path: '/WalletHistory',
+      name: 'WalletHistory',
+      component: WalletHistory,
       meta: { requiresAuth: true },
     },
     {
-      path: '/admin/history',
-      name: 'admin-history',
-      component: GlobalHistory,
+      path: '/admin/WalletHistory',
+      name: 'admin-WalletHistory',
+      component: GlobalWalletHistory,
       meta: { requiresAuth: true }, // Podes adicionar lógica extra para verificar admin
+    },
+    {
+      path: '/leaderboard',
+      name: 'leaderboard',
+      component: GlobalLeaderboard,
+      meta: { title: 'Top Jogadores', requiresAuth: true }
     },
   ],
 })

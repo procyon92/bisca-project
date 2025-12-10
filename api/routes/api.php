@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\UserController; // <--- 1. Importante: Importar o UserController
 use App\Http\Controllers\TransactionController;
+use App\Http\Controllers\GameController;    
 use App\Services\GameTransactionService;
 
 /*
@@ -40,7 +41,6 @@ Route::middleware('auth:sanctum')->group(function () {
         return $request->user();
     });
 
-    // --- A ROTA QUE TE FALTA ---
     // Isto cria automaticamente as rotas para index, show, update, etc.
     // Incluindo o PUT /api/users/{id} que o teu erro 404 está a pedir.
     Route::apiResource('users', UserController::class);
@@ -100,6 +100,25 @@ Route::middleware('auth:sanctum')->group(function () {
 
         return response()->json(['error' => 'Ação inválida. Use action: entry, win ou draw']);
     });
+
+    // G4: Histórico Pessoal
+    Route::get('/games/history', [GameController::class, 'index']);
+
+    // G4: Leaderboard Global
+    Route::get('/leaderboard/global', [GameController::class, 'getGlobalLeaderboard']);
+
+    // G5: Histórico Admin
+    Route::get('/admin/games/history', [GameController::class, 'indexAdmin']);
+
+    // G3 & Backend Logic: Guardar jogo (Singleplayer ignorado aqui)
+    Route::post('/games', [GameController::class, 'store']);
+
+    // G4: Estatísticas Pessoais (Dashboard)
+    Route::get('/statistics/personal', [GameController::class, 'getPersonalStatistics']);
+
+    // G4: Detalhe de um jogo (IMPORTANTE: colocar depois das rotas específicas como /history)
+    // Se colocares antes, o Laravel pode confundir "history" com um ID.
+    Route::get('/games/{game}', [GameController::class, 'show']);
 });
 
 Route::post('/register', [AuthController::class, 'register']);
