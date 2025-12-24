@@ -59,12 +59,8 @@ return new class extends Migration
             $table->foreign('loser_user_id')->references('id')->on('users');
 
             // Match status
-            // Pending - Match is waiting for players
-            // Playing - Match is in progress
-            // Ended - Match is over
-            // Interrupted - Match was interrupted due to technical issues (not finished; no winner)
-            // Note: depending of the project's implementation, some status may never be used
-            $table->enum('status', ['Pending', 'Playing', 'Ended', 'Interrupted']);
+            // Aceita os códigos curtos (PE, PL, E, I) E os longos para compatibilidade total
+            $table->enum('status', ['PE', 'PL', 'E', 'I', 'Pending', 'Playing', 'Ended', 'Interrupted'])->default('PE');
 
             // The stake for this match
             $table->integer('stake')->default(3);
@@ -91,32 +87,42 @@ return new class extends Migration
             // custom data
             $table->json('custom')->nullable();
 
+            // Timestamps para matches também é boa prática
+            $table->timestamps();
         });
 
         // NOTE: Only multiplayer games are registered
-Schema::create('games', function (Blueprint $table) {
+        Schema::create('games', function (Blueprint $table) {
             $table->id();
             $table->enum('type', ['3', '9']);
+
+            // Foreign Keys - Usando constrained para ser mais limpo
             $table->foreignId('player1_user_id')->constrained('users');
             $table->foreignId('player2_user_id')->nullable()->constrained('users');
             $table->foreignId('winner_user_id')->nullable()->constrained('users');
             $table->foreignId('loser_user_id')->nullable()->constrained('users');
-            // Nota: Se a tua migração original usa 'unsignedBigInteger' em vez de foreignId, mantém como estava.
-            // O importante são as linhas abaixo:
 
-            $table->enum('status', ['Pending', 'Playing', 'Ended', 'Interrupted']);
+            // Status: Aceita PE/PL/E/I (novo) e Pending/Playing/Ended/Interrupted (antigo)
+            $table->enum('status', ['PE', 'PL', 'E', 'I', 'Pending', 'Playing', 'Ended', 'Interrupted'])->default('PE');
+
             $table->dateTime('began_at');
             $table->dateTime('ended_at')->nullable();
             $table->decimal('total_time', 8, 2)->nullable();
-            $table->integer('player1_points')->nullable();
-            $table->integer('player2_points')->nullable();
+
+            $table->integer('player1_points')->nullable()->default(0);
+            $table->integer('player2_points')->nullable()->default(0);
+
             $table->boolean('is_draw')->default(false);
+
+            // Ligação opcional a uma Match
             $table->unsignedBigInteger('match_id')->nullable();
+            $table->foreign('match_id')->references('id')->on('matches');
+
             $table->json('custom')->nullable();
 
-            // --- AS LINHAS MÁGICAS QUE RESOLVEM OS ERROS ---
-            $table->timestamps();   // Cria 'created_at' e 'updated_at'
-            $table->softDeletes();  // Cria 'deleted_at' (Resolve o erro 500 atual)
+            // --- CRUCIAL: Timestamps e SoftDeletes ---
+            $table->timestamps();   // created_at, updated_at
+            $table->softDeletes();  // deleted_at
         });
 
         Schema::create('coin_transaction_types', function (Blueprint $table) {
@@ -209,11 +215,11 @@ Schema::create('games', function (Blueprint $table) {
      */
     public function down(): void
     {
-        Schema::drop('coin_purchases');
-        Schema::drop('coin_transactions');
-        Schema::drop('coin_transaction_types');
-        Schema::drop('games');
-        Schema::drop('matches');
+        Schema::dropIfExists('coin_purchases');
+        Schema::dropIfExists('coin_transactions');
+        Schema::dropIfExists('coin_transaction_types');
+        Schema::dropIfExists('games');
+        Schema::dropIfExists('matches');
 
         Schema::table('users', function (Blueprint $table) {
             $table->dropColumn('deleted_at');

@@ -177,7 +177,7 @@ onMounted(() => {
   authStore.checkAuth()
 
   // Inicializa o socket
-  socketStore.initSocket()
+  socketStore.init()
 })
 
 // --- Lógica da Imagem ---

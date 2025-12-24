@@ -1,21 +1,52 @@
+import { createServer } from "http";
 import { Server } from "socket.io";
-import { handleConnectionEvents } from "./events/connection.js";
-import { handleGameEvents } from "./events/game.js";
 
-const PORT = 3000;
+const httpServer = createServer();
 
-const io = new Server(PORT, {
+const io = new Server(httpServer, {
+  // Configuração CORS permissiva para desenvolvimento
   cors: {
-    // Permite pedidos vindos do Frontend (Vite)
-    // Se o teu link no browser for diferente (ex: 5174), muda aqui também!
-    origin: ["http://localhost:5173", "http://127.0.0.1:5173"],
-    methods: ["GET", "POST"]
-  }
+    origin: "*",
+    methods: ["GET", "POST"],
+    credentials: true,
+  },
+  // Permitir conexões EIO3 e EIO4 (compatibilidade)
+  allowEIO3: true,
 });
 
-console.log(`Socket.IO Server running on port ${PORT}`);
-
 io.on("connection", (socket) => {
-  handleConnectionEvents(io, socket);
-  handleGameEvents(io, socket);
+  console.log(`⚡ Cliente conectado: ${socket.id}`);
+
+  // Evento para entrar no Lobby (sem lógica complexa por agora)
+  socket.on("join-game", (gameId) => {
+    console.log(`Jogador quer entrar no jogo ${gameId}`);
+    socket.join(`game-${gameId}`);
+    io.to(`game-${gameId}`).emit("game-start", {
+      id: gameId,
+      status: "Playing",
+    });
+  });
+
+  // Evento para criar jogo
+  socket.on("create-game", (game) => {
+    // PROTEÇÃO: Se 'game' for nulo ou indefinido, paramos aqui.
+    if (!game) {
+      console.error("⚠️ ERRO: Recebi um pedido 'create-game' sem dados!");
+      return;
+    }
+
+    console.log(`✨ Jogo criado recebido: ${game.id}`);
+    socket.broadcast.emit("game-created", game);
+  });
+
+  socket.on("disconnect", () => {
+    console.log(`❌ Cliente desconectado: ${socket.id}`);
+  });
+});
+
+const PORT = process.env.PORT || 8080;
+httpServer.listen(PORT, "0.0.0.0", () => {
+  console.log(
+    `🚀 Servidor Socket.IO a correr na porta ${PORT} e a aceitar conexões externas!`
+  );
 });

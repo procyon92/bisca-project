@@ -4,16 +4,19 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes; // Do G4 (Teu)
-use Illuminate\Database\Eloquent\Relations\BelongsTo; // Do G3 (Colega)
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Game extends Model
 {
-    // Precisamos do SoftDeletes para o Admin (G5) e HasFactory para os testes
-    use HasFactory, SoftDeletes; 
+    use HasFactory, SoftDeletes;
 
     protected $table = 'games';
 
+    /**
+     * Campos que podem ser preenchidos via create()
+     * Isto resolve o erro 500 de Mass Assignment.
+     */
     protected $fillable = [
         'type',             // '3' ou '9'
         'player1_user_id',
@@ -22,24 +25,27 @@ class Game extends Model
         'winner_user_id',
         'loser_user_id',
         'match_id',
-        'status',           // 'Pending', 'Playing', 'Ended', 'Interrupted'
+        'status',           // 'PE', 'PL', 'E', 'I'
         'began_at',
         'ended_at',
         'total_time',
         'player1_points',
         'player2_points',
-        'custom'            // JSON: Deck, Mãos, Trunfo, Estado da mesa
+        'custom'            // JSON
     ];
 
+    /**
+     * Casts para garantir tipos corretos
+     */
     protected $casts = [
         'began_at' => 'datetime',
         'ended_at' => 'datetime',
         'is_draw' => 'boolean',
-        'custom' => 'array', // Converte automaticamente JSON <-> Array PHP
-        'total_time' => 'float', // G3 usa float, vamos manter para compatibilidade
+        'custom' => 'array',
+        'total_time' => 'float',
     ];
 
-    // --- RELAÇÕES (Mantemos a tipagem forte do G3) ---
+    // --- RELAÇÕES ---
 
     public function player1(): BelongsTo
     {
@@ -56,26 +62,24 @@ class Game extends Model
         return $this->belongsTo(User::class, 'winner_user_id');
     }
 
-    // Adicionado pelo G3 (Necessário para a lógica de Partidas)
     public function match(): BelongsTo
     {
-        // Nota: O modelo deve chamar-se 'GameMatch' (conforme descrição do PR) ou 'Match'
-        // Verifica se o teu colega criou 'GameMatch.php' ou 'Match.php'.
-        // O PR diz: "GameMatch.php created... renamed from Match". 
-        // Por isso, aqui deve ser GameMatch::class
-        return $this->belongsTo(GameMatch::class, 'match_id'); 
+        // Certifica-te que o model 'GameMatch' existe na pasta Models.
+        // Se o ficheiro se chamar apenas 'Match.php', altera aqui para Match::class
+        return $this->belongsTo(GameMatch::class, 'match_id');
     }
 
-    // --- SCOPES (Mantidos do G4 - Necessários para o Histórico) ---
+    // --- SCOPES ---
 
     public function scopeMultiplayer($query)
     {
         return $query->whereNotNull('player1_user_id')
-                     ->whereNotNull('player2_user_id');
+            ->whereNotNull('player2_user_id');
     }
 
     public function scopeEnded($query)
     {
-        return $query->where('status', 'Ended');
+        return $query->where('status', 'Ended')
+            ->orWhere('status', 'E'); // Compatibilidade extra
     }
 }
