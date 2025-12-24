@@ -2,7 +2,7 @@
   <div class="min-h-screen bg-slate-100 flex flex-col font-sans text-slate-800">
     <div v-if="isLoading" class="flex-1 flex flex-col items-center justify-center">
       <div class="animate-spin rounded-full h-16 w-16 border-b-4 border-slate-600"></div>
-      <p class="mt-4 text-slate-500 font-medium">A sincronizar tabuleiro...</p>
+      <p class="mt-4 text-slate-500 font-medium">A carregar jogo...</p>
     </div>
 
     <div
@@ -17,7 +17,9 @@
             <span class="text-4xl">⏳</span>
           </div>
           <CardTitle class="text-2xl">À espera de oponente...</CardTitle>
-          <CardDescription>Jogo #{{ game?.id }}</CardDescription>
+          <CardDescription>
+            Jogo #{{ game?.id }} • Bisca de {{ game?.type || '?' }}
+          </CardDescription>
         </CardHeader>
         <CardContent class="space-y-4">
           <p class="text-slate-600">Aguarda que alguém entre pelo Lobby.</p>
@@ -78,6 +80,7 @@
               {{ isMyTurn ? 'A TUA VEZ' : `Vez de ${opponentName}` }}
             </span>
           </div>
+
           <div class="w-32 h-1.5 bg-slate-200 rounded-full overflow-hidden">
             <div
               class="h-full transition-all duration-100 ease-linear"
@@ -283,8 +286,9 @@
       >
         <div
           v-if="isWinner"
-          class="absolute inset-0 pointer-events-none opacity-30 bg-[url('https://www.transparenttextures.com/patterns/confetti.png')]"
+          class="absolute inset-0 pointer-events-none opacity-20 bg-yellow-200"
         ></div>
+
         <CardHeader>
           <div class="text-7xl mb-4 animate-bounce filter drop-shadow-lg">
             {{ isWinner ? '🏆' : '💀' }}
@@ -295,8 +299,20 @@
             >{{ winnerMessage }}</CardTitle
           >
           <CardDescription class="text-lg mt-4 bg-white/50 p-4 rounded-xl border">
-            Pontuação Final: <span class="font-bold">{{ myScore }}</span> -
-            <span class="font-bold">{{ opponentScore }}</span>
+            <div class="grid grid-cols-2 divide-x divide-slate-300">
+              <div class="flex flex-col">
+                <span class="text-xs uppercase font-bold text-slate-500">Tu</span>
+                <span
+                  class="text-2xl font-black"
+                  :class="isWinner ? 'text-green-600' : 'text-slate-800'"
+                  >{{ myScore }}</span
+                >
+              </div>
+              <div class="flex flex-col">
+                <span class="text-xs uppercase font-bold text-slate-500">{{ opponentName }}</span>
+                <span class="text-2xl font-black text-slate-800">{{ opponentScore }}</span>
+              </div>
+            </div>
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -347,7 +363,6 @@ const game = computed(() => gameStore.activeMultiplayerGame)
 const gameStatus = computed(() => {
   const s = game.value?.status?.toLowerCase()
   if (!s) return null
-  // Status da API e Socket misturados
   if (['pe', 'pending'].includes(s)) return 'pending'
   if (['pl', 'playing'].includes(s)) return 'playing'
   if (['e', 'ended', 'i', 'interrupted'].includes(s)) return 'ended'
@@ -355,21 +370,26 @@ const gameStatus = computed(() => {
 })
 
 const myID = computed(() => authStore.user?.id)
-const amIPlayer1 = computed(() => game.value?.player1_user_id === myID.value)
-
+// 🔥 CORREÇÃO 1: Adicionado optional chaining (?.) e fallback
+const amIPlayer1 = computed(() => {
+  return Number(game.value?.player1_user_id) === Number(myID.value)
+})
 const opponentName = computed(() => {
   if (!game.value) return 'Oponente'
   if (amIPlayer1.value) return game.value.player2?.nickname || 'A aguardar...'
   return game.value.player1?.nickname || 'Criador da Sala'
 })
 
-// Pontos e Mãos vêm da Store (que recebe update do Socket)
-const myScore = computed(() =>
-  amIPlayer1.value ? game.value.player1_points || 0 : game.value.player2_points || 0,
-)
-const opponentScore = computed(() =>
-  amIPlayer1.value ? game.value.player2_points || 0 : game.value.player1_points || 0,
-)
+// 🔥 CORREÇÃO 1: Adicionada proteção para não crashar se game.value for null
+const myScore = computed(() => {
+  if (!game.value) return 0
+  return amIPlayer1.value ? game.value.player1_points || 0 : game.value.player2_points || 0
+})
+
+const opponentScore = computed(() => {
+  if (!game.value) return 0
+  return amIPlayer1.value ? game.value.player2_points || 0 : game.value.player1_points || 0
+})
 
 const safeGame = computed(() => {
   const g = game.value || {}
@@ -381,7 +401,6 @@ const safeGame = computed(() => {
   }
 })
 
-// Aqui está a chave: myHand vem do socket update
 const myHand = computed(() => {
   if (!game.value) return []
   const p1Hand = game.value.player1Hand || []
@@ -458,8 +477,6 @@ const fetchGameDetails = async () => {
   try {
     const response = await apiStore.get(`games/${game.value.id}`)
     const gameData = response.data.data || response.data
-
-    // Mesclar dados da API (nomes, ID) com o que já temos
     gameStore.activeMultiplayerGame = { ...gameStore.activeMultiplayerGame, ...gameData }
   } catch (e) {
     console.error('❌ Erro API:', e)
@@ -489,13 +506,9 @@ onMounted(async () => {
     return
   }
 
-  // 1. Carrega Info Base da API
   await fetchGameDetails()
-
-  // 2. Reconecta ao Socket e pede o estado (Isso vai disparar o "game-update" do server que corrigimos)
   socketStore.joinGame(gameId)
 
-  // Listeners
   socketStore.socket.on('game-update', (updatedGame) => {
     console.log('🔄 Game Update:', updatedGame)
     gameStore.activeMultiplayerGame = { ...gameStore.activeMultiplayerGame, ...updatedGame }

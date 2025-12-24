@@ -102,4 +102,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Atualizar Jogo (Fim de Jogo / Join Player 2)
     Route::put('/games/{game}', [GameController::class, 'update']);
+
+    Route::middleware('auth:sanctum')->group(function () {
+    // ... outras rotas ...
+    Route::delete('/games/{game}', [GameController::class, 'destroy']);
+});
 });

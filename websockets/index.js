@@ -26,20 +26,23 @@ const onGameTimeout = (game) => {
 io.on("connection", (socket) => {
   console.log(`⚡ Cliente conectado: ${socket.id}`);
 
-  // 🔥 CORREÇÃO PRINCIPAL AQUI 🔥
   socket.on("join-game", (gameId) => {
     console.log(`Jogador ${socket.id} entrou na sala game-${gameId}`);
     const roomName = `game-${gameId}`;
     socket.join(roomName);
 
-    // Verificar se o jogo já existe em memória (Node.js)
-    const ongoingGame = getGame(gameId);
-    
+    // O Map usa chaves numéricas, mas o cliente pode enviar string após F5
+    const ongoingGame = getGame(Number(gameId));
+
     if (ongoingGame) {
-        // Se o jogo existe, envia IMEDIATAMENTE o estado atual para QUEM ENTROU
-        // Isto recupera as cartas após um F5
-        console.log(`🔄 A enviar estado atualizado para ${socket.id} (Recuperação F5)`);
-        socket.emit("game-update", ongoingGame);
+      console.log(
+        `🔄 A enviar estado atualizado para ${socket.id} (Recuperação F5)`
+      );
+      socket.emit("game-update", ongoingGame);
+    } else {
+      console.log(
+        `⚠️ Jogo ${gameId} não encontrado em memória durante reconnect.`
+      );
     }
   });
 
@@ -48,7 +51,7 @@ io.on("connection", (socket) => {
     // Se o jogo já existir, não reinicia, devolve o existente
     let gameState = getGame(gameId);
     if (!gameState) {
-        gameState = initGame(gameId, p1Id, p2Id, onGameTimeout);
+      gameState = initGame(gameId, p1Id, p2Id, onGameTimeout);
     }
     io.to(`game-${gameId}`).emit("game-start", gameState);
   });
@@ -58,7 +61,7 @@ io.on("connection", (socket) => {
 
     if (updatedGame.error) {
       // Envia erro só para quem tentou jogar
-      socket.emit("game-error", updatedGame.error); 
+      socket.emit("game-error", updatedGame.error);
       console.error("🚫 Jogada inválida:", updatedGame.error);
       return;
     }
@@ -66,7 +69,9 @@ io.on("connection", (socket) => {
     io.to(`game-${gameId}`).emit("game-update", updatedGame);
 
     if (updatedGame.status === "Ended" && updatedGame.reason !== "Timeout") {
-      console.log(`🏁 Jogo ${gameId} terminou! Vencedor: ${updatedGame.winner}`);
+      console.log(
+        `🏁 Jogo ${gameId} terminou! Vencedor: ${updatedGame.winner}`
+      );
       io.to(`game-${gameId}`).emit("game-ended", {
         winnerId: updatedGame.winner,
         p1Points: updatedGame.player1_points,

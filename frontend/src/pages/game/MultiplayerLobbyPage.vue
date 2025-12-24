@@ -27,40 +27,35 @@
           class="bg-orange-50/50 p-6 flex flex-col h-full animate-in fade-in"
         >
           <CardHeader class="p-0 mb-4">
-            <CardTitle class="text-orange-700 flex items-center gap-2">
-              <span>⏳</span> A aguardar...
-            </CardTitle>
+            <CardTitle class="text-orange-700 flex items-center gap-2"
+              ><span>⏳</span> A aguardar...</CardTitle
+            >
             <CardDescription>
               Sala #{{ gameStore.activeMultiplayerGame.id }} criada.<br />
               À espera que alguém entre.
             </CardDescription>
           </CardHeader>
-
           <CardContent class="p-0 grid gap-3">
             <div class="flex justify-center my-4">
               <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-orange-600"></div>
             </div>
-
             <Button
               variant="outline"
               class="w-full border-red-200 text-red-600 hover:bg-red-50"
               @click="cancelMyGame"
+              >Cancelar Sala 🗑️</Button
             >
-              Cancelar Sala 🗑️
-            </Button>
-
-            <Button @click="router.push('/game')" class="w-full mt-2 bg-orange-600 text-white">
-              Ir para o Jogo ➡️
-            </Button>
+            <Button @click="router.push('/game')" class="w-full mt-2 bg-orange-600 text-white"
+              >Ir para o Jogo ➡️</Button
+            >
           </CardContent>
         </div>
 
         <div v-else>
           <CardHeader class="pb-4">
-            <CardTitle class="flex items-center gap-2"> <span>✨</span> Criar Nova Sala </CardTitle>
+            <CardTitle class="flex items-center gap-2"><span>✨</span> Criar Nova Sala</CardTitle>
             <CardDescription>Escolhe a variante da Bisca</CardDescription>
           </CardHeader>
-
           <CardContent class="grid gap-4 pt-6">
             <Button
               variant="outline"
@@ -81,7 +76,6 @@
                 >⏳</span
               >
             </Button>
-
             <Button
               variant="outline"
               class="h-20 justify-start px-4 border-2 hover:border-indigo-500 hover:bg-indigo-50 transition-all group relative"
@@ -109,16 +103,14 @@
         <CardHeader class="border-b pb-4 space-y-4">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-3">
-              <CardTitle class="flex items-center gap-2">
-                <span>📋</span> Salas Disponíveis
-              </CardTitle>
+              <CardTitle class="flex items-center gap-2"
+                ><span>📋</span> Salas Disponíveis</CardTitle
+              >
               <span
                 class="text-xs font-bold bg-slate-100 px-3 py-1 rounded-full text-slate-600 border"
+                >{{ filteredGames.length }} Online</span
               >
-                {{ filteredGames.length }} Online
-              </span>
             </div>
-
             <Button
               variant="ghost"
               size="sm"
@@ -126,11 +118,9 @@
               @click="refreshList"
               :disabled="isRefreshing"
             >
-              <span class="mr-2" :class="{ 'animate-spin': isRefreshing }">🔄</span>
-              Atualizar
+              <span class="mr-2" :class="{ 'animate-spin': isRefreshing }">🔄</span> Atualizar
             </Button>
           </div>
-
           <div class="flex gap-2">
             <button
               v-for="filter in ['Todos', '3', '9']"
@@ -190,21 +180,18 @@
                       >
                     </h3>
                     <p class="text-sm text-slate-500 flex items-center gap-1">
-                      <span class="w-2 h-2 rounded-full bg-green-500"></span>
-                      Criado por:
+                      <span class="w-2 h-2 rounded-full bg-green-500"></span> Criado por:
                       <span class="font-medium text-slate-700">{{
                         game.player1?.nickname || game.player1?.name || 'Jogador'
                       }}</span>
                     </p>
                   </div>
                 </div>
-
                 <Button
                   @click="joinGame(game.id)"
                   class="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm font-semibold transition-transform active:scale-95"
+                  >Entrar 🚀</Button
                 >
-                  Entrar 🚀
-                </Button>
               </div>
             </TransitionGroup>
           </div>
@@ -215,7 +202,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSocketStore } from '@/stores/socket'
 import { useGameStore } from '@/stores/game'
@@ -232,27 +219,29 @@ const apiStore = useAPIStore()
 
 const myUserId = computed(() => authStore.user?.id)
 
-// Loading States
 const isLoading = ref(false)
 const loadingType = ref(null)
 const isRefreshing = ref(false)
 const activeFilter = ref('Todos')
 
-// --- COMPUTED PROPERTIES ---
+// --- FUNÇÃO AUXILIAR DE VERIFICAÇÃO ---
+const isCreatedByMe = (game) => {
+  if (!myUserId.value) return false
+  const p1 = game.player1_user_id || game.player1?.id
+  return String(p1) === String(myUserId.value)
+}
 
 const filteredGames = computed(() => {
-  if (!gameStore.multiplayerGames || !Array.isArray(gameStore.multiplayerGames)) {
-    return []
-  }
+  if (!gameStore.multiplayerGames || !Array.isArray(gameStore.multiplayerGames)) return []
+  if (!myUserId.value) return [] // Segurança: se não sei quem sou, não mostro nada para não errar
 
-  let games = gameStore.multiplayerGames.filter(
-    (g) => (g.status === 'PE' || g.status === 'Pending') && g.player1_user_id !== myUserId.value,
-  )
-
-  if (activeFilter.value !== 'Todos') {
-    games = games.filter((g) => g.type == activeFilter.value)
-  }
-  return games
+  return gameStore.multiplayerGames
+    .filter((g) => {
+      const isPending = g.status === 'PE' || g.status === 'Pending'
+      // Esconder os meus próprios jogos da lista de "Disponíveis"
+      return isPending && !isCreatedByMe(g)
+    })
+    .filter((g) => activeFilter.value === 'Todos' || g.type == activeFilter.value)
 })
 
 // --- AÇÕES ---
@@ -260,77 +249,87 @@ const filteredGames = computed(() => {
 const fetchLobbyGames = async () => {
   try {
     const response = await apiStore.get('games/lobby')
-    console.log('Dados do Lobby:', response.data)
-    gameStore.multiplayerGames = response.data.data || response.data || []
+    const allGames = response.data.data || response.data || []
+
+    // Verifica e APAGA jogos "fantasmas" na BD
+    if (myUserId.value) {
+      const myGhostGames = allGames.filter(
+        (g) => (g.status === 'PE' || g.status === 'Pending') && isCreatedByMe(g),
+      )
+
+      if (myGhostGames.length > 0) {
+        console.log('🧹 A limpar salas antigas da BD:', myGhostGames)
+
+        // Apaga um por um
+        for (const game of myGhostGames) {
+          // 1. Socket (Node.js)
+          socketStore.cancelGame(game.id)
+
+          // 2. Base de Dados (Laravel) - AGORA COM LOG DE ERRO
+          try {
+            await apiStore.delete(`games/${game.id}`)
+            console.log(`✅ Jogo ${game.id} apagado da BD.`)
+          } catch (e) {
+            console.error(`❌ Falha ao apagar jogo ${game.id} na BD:`, e)
+          }
+        }
+        // Atualiza lista local
+        gameStore.multiplayerGames = allGames.filter((g) => !myGhostGames.includes(g))
+      } else {
+        gameStore.multiplayerGames = allGames
+      }
+    }
   } catch (error) {
     console.error('Erro ao buscar jogos do lobby:', error)
     gameStore.multiplayerGames = []
   }
 }
 
-// 2. CRIAR JOGO
+// Watcher para limpar assim que o login acontece
+watch(myUserId, (newId) => {
+  if (newId) fetchLobbyGames()
+})
+
 const createNewGame = async (difficulty) => {
   if (gameStore.activeMultiplayerGame) return
-
   isLoading.value = true
   loadingType.value = difficulty
-
   try {
     const response = await apiStore.post('games', { type: difficulty })
     const gameData = response.data.data || response.data
-
-    if (!gameData || !gameData.id) {
-      throw new Error('Resposta da API sem ID de jogo')
-    }
+    if (!gameData?.id) throw new Error('Sem ID')
 
     socketStore.createGame(gameData)
     gameStore.activeMultiplayerGame = gameData
-
-    // 🔥 CORREÇÃO 1: Guardar na Sessão e Redirecionar
     sessionStorage.setItem('currentGameId', gameData.id)
     router.push('/game')
-
-    console.log('Sala criada com sucesso:', gameData)
   } catch (error) {
-    console.error('Erro ao criar sala:', error)
-    if (error.response) console.error('Detalhe do erro:', error.response)
-    alert('Erro ao criar sala. Tenta novamente.')
+    console.error('Erro criar:', error)
+    alert('Erro ao criar sala.')
   } finally {
     isLoading.value = false
     loadingType.value = null
   }
 }
 
-// 3. ENTRAR JOGO
 const joinGame = async (gameId) => {
   if (isLoading.value) return
   isLoading.value = true
-
   try {
-    const updateData = { status: 'Playing', player2_user_id: myUserId.value }
-    await apiStore.put(`games/${gameId}`, updateData)
-    console.log('✅ API Atualizada')
-
+    await apiStore.put(`games/${gameId}`, { status: 'Playing', player2_user_id: myUserId.value })
     socketStore.joinGame(gameId)
 
-    // Buscar dados do jogo
+    // Pequeno delay para garantir que o socket conecta
     const game = gameStore.multiplayerGames.find((g) => g.id === gameId)
-    const p1Id = game?.player1?.id || game?.player1_user_id
-
-    if (p1Id) {
-      console.log(`🚀 Start Engine: G:${gameId} P1:${p1Id} P2:${myUserId.value}`)
+    if (game) {
+      const p1Id = game.player1_user_id || game.player1?.id
       socketStore.startGameEngine(gameId, p1Id, myUserId.value)
-
-      // 🔥 CORREÇÃO 2: Definir Jogo Ativo, Guardar Sessão e Redirecionar
       gameStore.activeMultiplayerGame = game
       sessionStorage.setItem('currentGameId', gameId)
       router.push('/game')
-    } else {
-      console.error('❌ Erro: ID do criador da sala não encontrado!', game)
-      alert('Erro interno.')
     }
   } catch (error) {
-    console.error('Erro ao entrar:', error)
+    console.error('Erro entrar:', error)
     refreshList()
   } finally {
     isLoading.value = false
@@ -344,24 +343,37 @@ const refreshList = async () => {
   isRefreshing.value = false
 }
 
-const cancelMyGame = () => {
+// CANCELAR MANUAL (Botão)
+const cancelMyGame = async () => {
   if (gameStore.activeMultiplayerGame) {
-    socketStore.cancelGame(gameStore.activeMultiplayerGame.id)
+    const gid = gameStore.activeMultiplayerGame.id
+
+    // 1. Socket
+    socketStore.cancelGame(gid)
+
+    // 2. BD
+    try {
+      await apiStore.delete(`games/${gid}`)
+      console.log('✅ Sala cancelada e apagada.')
+    } catch (e) {
+      console.error('❌ Erro ao apagar sala na BD:', e)
+    }
+
     gameStore.activeMultiplayerGame = null
     sessionStorage.removeItem('currentGameId')
+    await fetchLobbyGames()
   }
 }
 
 onMounted(() => {
+  // Limpeza de sessão local
   if (gameStore.activeMultiplayerGame) {
     const status = gameStore.activeMultiplayerGame.status
-    // Se o estado for Ended (E) ou Interrupted (I), removemos da memória para não mostrar o card "A aguardar"
-    if (status === 'Ended' || status === 'E' || status === 'Interrupted' || status === 'I') {
+    if (['Ended', 'E', 'Interrupted', 'I'].includes(status)) {
       gameStore.activeMultiplayerGame = null
       sessionStorage.removeItem('currentGameId')
     }
   }
-
   socketStore.emitJoin()
   fetchLobbyGames()
 })
