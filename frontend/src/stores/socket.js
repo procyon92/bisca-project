@@ -95,7 +95,18 @@ export const useSocketStore = defineStore('socket', () => {
 
   const playCard = (gameId, card) => {
     if (!socket.value) return
-    socket.value.emit('play-card', gameId, card)
+
+    // Verifica se temos user logado
+    if (!authStore.user?.id) {
+      console.error('Erro: Utilizador não identificado')
+      return
+    }
+
+    socket.value.emit('play-card', {
+      gameId,
+      userId: authStore.user.id, 
+      card,
+    })
   }
 
   const cancelGame = (gameId) => {

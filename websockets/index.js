@@ -1,6 +1,6 @@
 import { createServer } from "http";
 import { Server } from "socket.io";
-import { initGame, getGame, removeGame } from "./gameEngine.js";
+import { initGame, getGame, removeGame, handlePlayCard } from "./gameEngine.js";
 
 const httpServer = createServer();
 
@@ -24,26 +24,9 @@ io.on("connection", (socket) => {
 
     const roomName = `game-${gameId}`;
     socket.join(roomName);
-
-    // Tenta obter os clientes na sala para saber quem são os IDs
-    // (Nota: Numa app real, devias guardar o ID do user no socket.data ao conectar)
-    // Aqui vamos assumir que o frontend enviou os IDs na criação,
-    // mas como o socket é "burro", vamos iniciar o jogo com dados fictícios de IDs se não tivermos
-    // O ideal é passar os userIDs no pedido de join ou create.
-
-    // SOLUÇÃO SIMPLES AGORA:
-    // Vamos inicializar o jogo. O problema é que precisamos dos IDs REAIS dos users (Laravel IDs)
-    // para saber de quem é a vez.
-
-    // Vamos assumir que o "game" que vem do create-game já guardou o P1.
-    // E precisamos do P2.
-
-    // Para facilitar, vamos enviar um evento "start-game-request" do frontend com os IDs
-    // OU inicializamos aqui e depois atualizamos.
   });
 
-  // 🔥 NOVO EVENTO: Iniciar Jogo Real (Start Game)
-  // O Frontend vai chamar isto quando tiver os dois jogadores confirmados
+  // Iniciar Jogo Real (Start Game)
   socket.on("start-game-engine", ({ gameId, p1Id, p2Id }) => {
     console.log(
       `🚀 A iniciar motor de jogo para #${gameId} (P1:${p1Id} vs P2:${p2Id})`
@@ -53,6 +36,22 @@ io.on("connection", (socket) => {
 
     // Envia o estado inicial para a sala
     io.to(`game-${gameId}`).emit("game-start", gameState);
+  });
+
+  socket.on("play-card", ({ gameId, userId, card }) => {
+    console.log(
+      `🃏 Jogada no G:${gameId} U:${userId} -> ${card.rank} ${card.suit}`
+    );
+
+    const updatedGame = handlePlayCard(gameId, userId, card);
+
+    if (updatedGame.error) {
+      console.error("🚫 Jogada inválida:", updatedGame.error);
+      return;
+    }
+
+    // Envia o estado atualizado para TODOS na sala
+    io.to(`game-${gameId}`).emit("game-update", updatedGame);
   });
 
   // Evento para criar jogo
