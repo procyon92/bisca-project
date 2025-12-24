@@ -47,11 +47,8 @@ const resolveRound = (card1, card2, trumpSuit) => {
 
 export const initGame = (gameId, player1Id, player2Id) => {
     const deck = shuffleDeck(createDeck());
-
-    // Distribuir 3 cartas
     const player1Hand = deck.splice(0, 3);
     const player2Hand = deck.splice(0, 3);
-
     const trumpCard = deck[0]; 
     deck.push(deck.shift()); 
 
@@ -60,22 +57,17 @@ export const initGame = (gameId, player1Id, player2Id) => {
         status: 'Playing',
         player1_user_id: player1Id,
         player2_user_id: player2Id,
-        
         deck: deck,
         trumpCard: trumpCard,
         trumpSuit: trumpCard.suit,
-        
         player1Hand: player1Hand,
         player2Hand: player2Hand,
-        
         table: [],
         lastRound: null,
-        
-        // CORREÇÃO: Usar '_points' para bater certo com a BD e Frontend
         player1_points: 0,
         player2_points: 0,
-        
         currentTurn: player1Id, 
+        winner: null, // Novo campo
     };
 
     games.set(gameId, gameState);
@@ -90,20 +82,26 @@ export const handlePlayCard = (gameId, userId, card) => {
     const game = games.get(gameId);
     if (!game) return { error: 'Jogo não encontrado' };
     
+    // Validar turno
     if (Number(game.currentTurn) !== Number(userId)) return { error: 'Não é a tua vez!' };
 
     const isP1 = (Number(userId) === Number(game.player1_user_id));
     const hand = isP1 ? game.player1Hand : game.player2Hand;
     
+    // Validar carta na mão
     const cardIndex = hand.findIndex(c => c.rank === card.rank && c.suit === card.suit);
     if (cardIndex === -1) return { error: 'Não tens essa carta na mão!' };
 
+    // Jogar carta
     const [playedCard] = hand.splice(cardIndex, 1);
     game.table.push({ playedBy: userId, card: playedCard });
 
+    // Verificar se a vaza acabou
     if (game.table.length === 1) {
+        // Passa a vez
         game.currentTurn = isP1 ? game.player2_user_id : game.player1_user_id;
     } else {
+        // FIM DA VAZA (2 Cartas)
         const firstPlay = game.table[0]; 
         const secondPlay = game.table[1];
 
@@ -115,12 +113,13 @@ export const handlePlayCard = (gameId, userId, card) => {
 
         const points = (firstPlay.card.value || 0) + (secondPlay.card.value || 0);
         
-        // CORREÇÃO: Atualizar os campos certos
+        // Atribuir pontos
         if (Number(winnerId) === Number(game.player1_user_id)) game.player1_points += points;
         else game.player2_points += points;
 
         game.currentTurn = winnerId;
         
+        // Pescar cartas (Só se o baralho ainda tiver cartas)
         if (game.deck.length > 0) {
             const winnerHand = (Number(winnerId) === Number(game.player1_user_id)) ? game.player1Hand : game.player2Hand;
             const loserHand = (Number(winnerId) === Number(game.player1_user_id)) ? game.player2Hand : game.player1Hand;
@@ -131,6 +130,19 @@ export const handlePlayCard = (gameId, userId, card) => {
 
         game.lastRound = [...game.table];
         game.table = [];
+
+        // Se o baralho está vazio E as mãos estão vazias
+        if (game.deck.length === 0 && game.player1Hand.length === 0 && game.player2Hand.length === 0) {
+            game.status = 'Ended';
+            
+            if (game.player1_points > game.player2_points) {
+                game.winner = game.player1_user_id;
+            } else if (game.player2_points > game.player1_points) {
+                game.winner = game.player2_user_id;
+            } else {
+                game.winner = 'Draw'; // Empate
+            }
+        }
     }
 
     return game;
