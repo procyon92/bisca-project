@@ -122,8 +122,7 @@ class GameController extends Controller
     {
         // 1. Validar dados (permitir update parcial)
         $validated = $request->validate([
-            'status' => 'nullable|in:E,I,Ended,Interrupted,PL,Playing', // Aceita Playing também para quando o jogo começa
-            'winner_user_id' => 'nullable|exists:users,id',
+            'status' => 'nullable|in:E,I,Ended,Interrupted,PL,Playing', 
             'player2_user_id' => 'nullable|exists:users,id', // Para quando o P2 entra
             'player1_points' => 'nullable|integer',
             'player2_points' => 'nullable|integer',

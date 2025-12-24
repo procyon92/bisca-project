@@ -314,8 +314,40 @@ const createNewGame = async (difficulty) => {
 }
 
 // 3. Entrar num Jogo
-const joinGame = (gameId) => {
-  socketStore.joinGame(gameId)
+const joinGame = async (gameId) => {
+  if (isLoading.value) return
+  isLoading.value = true
+
+  try {
+    // 1. Atualizar API (Laravel)
+    // Nota: Confirma se o status deve ser 'Playing' ou 'PL' dependendo do teu Controller
+    const updateData = { status: 'Playing', player2_user_id: myUserId.value }
+    await apiStore.put(`games/${gameId}`, updateData)
+    console.log('✅ API Atualizada')
+
+    // 2. Juntar à sala no Socket
+    socketStore.joinGame(gameId)
+
+    // 3. 🔥 ARRANCAR O MOTOR DE JOGO
+    const game = gameStore.multiplayerGames.find((g) => g.id === gameId)
+
+    // CORREÇÃO CRUCIAL AQUI:
+    // Tenta buscar no objeto 'player1' (Resource) ou na raiz (Model raw)
+    const p1Id = game?.player1?.id || game?.player1_user_id
+
+    if (p1Id) {
+      console.log(`🚀 A enviar Start Engine: G:${gameId} P1:${p1Id} P2:${myUserId.value}`)
+      socketStore.startGameEngine(gameId, p1Id, myUserId.value)
+    } else {
+      console.error('❌ Erro: Não consegui encontrar o ID do Player 1 neste jogo!', game)
+      alert('Erro interno: ID do criador da sala não encontrado.')
+    }
+  } catch (error) {
+    console.error('Erro ao entrar:', error)
+    refreshList()
+  } finally {
+    isLoading.value = false
+  }
 }
 
 // 4. Atualizar Lista
