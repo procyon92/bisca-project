@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Http\Resources\GameResource;
 use Carbon\Carbon;
+use App\Services\GameTransactionService; //
 
 class GameController extends Controller
 {
@@ -122,8 +123,9 @@ class GameController extends Controller
     {
         // 1. Validar dados (permitir update parcial)
         $validated = $request->validate([
-            'status' => 'nullable|in:E,I,Ended,Interrupted,PL,Playing', 
+            'status' => 'nullable|in:E,I,Ended,Interrupted,PL,Playing',
             'player2_user_id' => 'nullable|exists:users,id', // Para quando o P2 entra
+            'winner_user_id' => 'nullable|exists:users,id',
             'player1_points' => 'nullable|integer',
             'player2_points' => 'nullable|integer',
             'ended_at' => 'nullable|date',
@@ -142,15 +144,30 @@ class GameController extends Controller
             $loserId = ($validated['winner_user_id'] == $game->player1_user_id)
                 ? $game->player2_user_id
                 : $game->player1_user_id;
+
+            // 🔥 NOVO: Atribuir Moedas ao Vencedor
+            // Só atribuímos moedas se o jogo estiver a terminar agora (não atualizações repetidas)
+            if ($game->status !== 'E' && ($validated['status'] ?? '') === 'E') {
+                $winner = User::find($validated['winner_user_id']);
+
+                if ($winner) {
+                    $points = 0;
+                    if ($winner->id == $game->player1_user_id) $points = $validated['player1_points'] ?? 0;
+                    else $points = $validated['player2_points'] ?? 0;
+
+                    // Chama o serviço para dar moedas
+                    GameTransactionService::creditWin($winner, $points, $game->id);
+                }
+            }
         }
 
         // 4. Calcular Tempo Total (apenas se estiver a terminar)
         $totalTime = $game->total_time;
-        if (!empty($validated['ended_at'])) {
-            $endTime = Carbon::parse($validated['ended_at']);
-            if ($game->began_at) {
-                $totalTime = Carbon::parse($game->began_at)->diffInSeconds($endTime);
-            }
+        // Se a data de fim for enviada, usa-a. Se não, usa "agora" se o status for E
+        $endDate = $validated['ended_at'] ?? (($validated['status'] ?? '') === 'E' ? now() : null);
+
+        if ($endDate && $game->began_at) {
+            $totalTime = Carbon::parse($game->began_at)->diffInSeconds(Carbon::parse($endDate));
         }
 
         // 5. Atualizar BD
@@ -161,9 +178,9 @@ class GameController extends Controller
             'loser_user_id' => $loserId ?? $game->loser_user_id,
             'player1_points' => $validated['player1_points'] ?? $game->player1_points,
             'player2_points' => $validated['player2_points'] ?? $game->player2_points,
-            'ended_at' => $validated['ended_at'] ?? $game->ended_at,
+            'ended_at' => $endDate ?? $game->ended_at,
             'total_time' => $totalTime,
-        ], fn($value) => !is_null($value))); // Filtra nulos para não apagar dados existentes sem querer
+        ], fn($value) => !is_null($value)));
 
         return new GameResource($game);
     }

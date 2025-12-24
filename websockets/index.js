@@ -38,6 +38,7 @@ io.on("connection", (socket) => {
     io.to(`game-${gameId}`).emit("game-start", gameState);
   });
 
+  // Evento: Jogador jogou uma carta
   socket.on("play-card", ({ gameId, userId, card }) => {
     console.log(
       `🃏 Jogada no G:${gameId} U:${userId} -> ${card.rank} ${card.suit}`
@@ -50,8 +51,24 @@ io.on("connection", (socket) => {
       return;
     }
 
-    // Envia o estado atualizado para TODOS na sala
+    // 1. Envia atualização normal (Mesa, Mãos, Pontos)
     io.to(`game-${gameId}`).emit("game-update", updatedGame);
+
+    // 2. SE O JOGO ACABOU, ENVIA O EVENTO FINAL
+    if (updatedGame.status === "Ended") {
+      console.log(
+        `🏁 Jogo ${gameId} terminou! Vencedor: ${updatedGame.winner}`
+      );
+
+      io.to(`game-${gameId}`).emit("game-ended", {
+        winnerId: updatedGame.winner,
+        p1Points: updatedGame.player1_points,
+        p2Points: updatedGame.player2_points,
+      });
+
+      // (Opcional) Remove o jogo da memória passados 10 minutos
+      setTimeout(() => removeGame(gameId), 600000);
+    }
   });
 
   // Evento para criar jogo
