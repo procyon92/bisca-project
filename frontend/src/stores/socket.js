@@ -1,83 +1,128 @@
 import { defineStore } from 'pinia'
-import { inject, ref } from 'vue'
+import { ref } from 'vue'
+import { io } from 'socket.io-client'
 import { useAuthStore } from './auth'
 import { useGameStore } from './game'
 import router from '@/router'
 
 export const useSocketStore = defineStore('socket', () => {
-  const socket = inject('socket')
+  const socket = ref(null)
+  const joined = ref(false)
+
+  // Stores
   const authStore = useAuthStore()
   const gameStore = useGameStore()
 
-  const joined = ref(false)
+  // --- 1. INICIALIZAÇÃO ---
+  const init = () => {
+    if (socket.value) return
 
-  const emitJoin = () => {
-    if (joined.value) return
-    if (!authStore.user) return
-    socket.emit('join', authStore.user)
-    joined.value = true
-    socket.emit('get-games')
-  }
-
-  const createGame = (difficulty) => socket.emit('create-game', difficulty)
-  const joinGame = (gameId) => socket.emit('join-game', gameId)
-  const playCard = (gameId, card) => socket.emit('play-card', gameId, card)
-
-  // --- FUNÇÃO QUE PODIA FALTAR ---
-  const cancelGame = (gameId) => {
-    socket.emit('cancel-game', gameId)
-    gameStore.activeMultiplayerGame = null
-  }
-  // -------------------------------
-
-  const leaveGame = (gameId) => {
-    gameStore.activeMultiplayerGame = null
-  }
-
-  const initSocket = () => {
-    socket.off('connect')
-    socket.off('disconnect')
-    socket.off('games')
-    socket.off('game-created')
-    socket.off('game-start')
-    socket.off('game-update')
-
-    socket.on('connect', () => {
-      if (authStore.isLoggedIn) emitJoin()
+    console.log('🔌 A iniciar ligação Socket.IO...')
+    socket.value = io('http://127.0.0.1:8080', {
+      auth: { token: authStore.token },
+      transports: ['websocket'],
     })
-    socket.on('disconnect', () => {
+
+    socket.value.on('connect', () => {
+      console.log('✅ Socket Conectado! ID:', socket.value.id)
+      joined.value = true
+      emitJoin()
+    })
+
+    socket.value.on('disconnect', () => {
+      console.log('❌ Socket Desconectado.')
       joined.value = false
     })
 
-    socket.on('games', (gamesList) => {
-      gameStore.setMultiplayerGames(gamesList)
+    socket.value.on('games', (gamesList) => {
+      gameStore.multiplayerGames = gamesList
     })
 
-    socket.on('game-created', (game) => {
+    socket.value.on('game-created', (game) => {
+      const myId = authStore.user?.id
+      if (myId && game.player1_user_id === myId) {
+        gameStore.activeMultiplayerGame = game
+      } else {
+        const exists = gameStore.multiplayerGames.find((g) => g.id === game.id)
+        if (!exists) {
+          gameStore.multiplayerGames.push(game)
+        }
+      }
+    })
+
+    socket.value.on('game-removed', (gameId) => {
+      gameStore.multiplayerGames = gameStore.multiplayerGames.filter((g) => g.id !== gameId)
+      if (gameStore.activeMultiplayerGame?.id === gameId) {
+        gameStore.activeMultiplayerGame = null
+      }
+    })
+
+    // QUANDO O JOGO COMEÇA (Recebe o estado inicial do motor de jogo)
+    socket.value.on('game-start', (game) => {
+      console.log('🚀 Jogo Começou!', game)
       gameStore.activeMultiplayerGame = game
       router.push('/game/multiplayer')
     })
 
-    socket.on('game-start', (game) => {
-      gameStore.activeMultiplayerGame = game
-      if (router.currentRoute.value.name !== 'multiplayer-game') {
-        router.push('/game/multiplayer')
-      }
-    })
-
-    socket.on('game-update', (game) => {
+    socket.value.on('game-update', (game) => {
       gameStore.activeMultiplayerGame = game
     })
   }
 
+  // --- 2. AÇÕES ---
+
+  const emitJoin = () => {
+    if (!socket.value) init()
+    socket.value?.emit('get-games')
+  }
+
+  const createGame = (gameFromDB) => {
+    if (!socket.value) return
+    socket.value.emit('create-game', gameFromDB)
+  }
+
+  const joinGame = (gameId) => {
+    if (!socket.value) return
+    socket.value.emit('join-game', gameId)
+  }
+
+  // 🔥 ESTA É A FUNÇÃO QUE FALTAVA E FAZ O BOTÃO "NÃO FAZER NADA" 🔥
+  const startGameEngine = (gameId, p1Id, p2Id) => {
+    if (!socket.value) return
+    console.log('🏁 A pedir ao servidor para baralhar as cartas...')
+    socket.value.emit('start-game-engine', { gameId, p1Id, p2Id })
+  }
+
+  const playCard = (gameId, card) => {
+    if (!socket.value) return
+    socket.value.emit('play-card', gameId, card)
+  }
+
+  const cancelGame = (gameId) => {
+    if (!socket.value) return
+    socket.value.emit('cancel-game', gameId)
+    gameStore.activeMultiplayerGame = null
+  }
+
+  const disconnect = () => {
+    if (socket.value) {
+      socket.value.disconnect()
+      socket.value = null
+      joined.value = false
+    }
+    gameStore.activeMultiplayerGame = null
+  }
+
   return {
+    socket,
     joined,
-    initSocket,
+    init,
     emitJoin,
     createGame,
     joinGame,
+    startGameEngine, // <--- Não esqueças de exportar aqui também!
     playCard,
-    leaveGame,
-    cancelGame, // <--- EXPORTAR AQUI
+    cancelGame,
+    disconnect,
   }
 })

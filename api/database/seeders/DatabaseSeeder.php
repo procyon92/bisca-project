@@ -99,10 +99,10 @@ public function run(): void
         // Comentamos isto porque eles poderiam entrar em conflito com os teus dados
         // ou depender de ficheiros que ainda não tens prontos.
         
-        // $this->call(UsersSeeder::class);
-        // $this->call(InitialTransactionsSeeder::class);
-        // $this->call(GamesSeeder::class);
-        // $this->call(GamesTransactionsSeeder::class);
+        $this->call(UsersSeeder::class);
+        //$this->call(InitialTransactionsSeeder::class);
+        //$this->call(GamesSeeder::class);
+        //$this->call(GamesTransactionsSeeder::class);
 
 
         // --- 5. FINALIZAÇÃO ---

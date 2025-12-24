@@ -9,7 +9,7 @@
           </div>
           <CardTitle class="text-2xl">À espera de oponente...</CardTitle>
           <CardDescription>
-            Jogo #{{ game?.id }} • Bisca de {{ game?.difficulty }}
+            Jogo #{{ game?.id }} • Bisca de {{ game?.difficulty || '3' }}
           </CardDescription>
         </CardHeader>
         <CardContent class="space-y-4">
@@ -24,14 +24,14 @@
       <header class="bg-white border-b border-slate-200 px-6 py-3 shadow-sm flex items-center justify-between z-20 relative">
         <div class="flex items-center gap-4">
           <div class="bg-slate-900 p-3 rounded-lg shadow-md flex items-center justify-center w-12 h-12">
-            <span class="text-2xl" :class="isRedSuit(game.trumpSuit) ? 'text-red-500' : 'text-white'">
-              {{ getSuitIcon(game.trumpSuit) }}
+            <span class="text-2xl" :class="isRedSuit(safeGame.trumpSuit) ? 'text-red-500' : 'text-white'">
+              {{ getSuitIcon(safeGame.trumpSuit) }}
             </span>
           </div>
           <div>
             <h1 class="text-lg font-bold leading-none">Multiplayer Online</h1>
             <span class="text-xs text-slate-500 font-medium">
-              Trunfo: <strong class="text-slate-700">{{ game.trumpSuit }}</strong> • VS {{ opponentName }}
+              Trunfo: <strong class="text-slate-700">{{ safeGame.trumpSuit }}</strong> • VS {{ opponentName }}
             </span>
           </div>
         </div>
@@ -70,7 +70,7 @@
           <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,_#1a5d3a_0%,_#0f3923_100%)] z-[-1]"></div>
           <div class="absolute inset-0 opacity-20 bg-[url('https://www.transparenttextures.com/patterns/felt.png')] z-[-1] pointer-events-none"></div>
           <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-5 z-0">
-             <span class="text-[15rem] text-white">{{ getSuitIcon(game.trumpSuit) }}</span>
+             <span class="text-[15rem] text-white">{{ getSuitIcon(safeGame.trumpSuit) }}</span>
           </div>
 
           <div class="w-full h-full grid grid-cols-12 relative z-10">
@@ -89,44 +89,44 @@
 
                   <div class="flex-1 w-full flex flex-col items-center justify-center relative min-h-[200px]">
                       
-                      <div v-if="game.table.length === 0" class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div v-if="safeGame.table.length === 0" class="absolute inset-0 flex items-center justify-center pointer-events-none">
                          <div class="border-2 border-dashed border-white/10 rounded-xl w-40 h-28 flex items-center justify-center">
-                             <span class="text-white/10 text-xs font-bold uppercase tracking-widest">Mesa</span>
+                            <span class="text-white/10 text-xs font-bold uppercase tracking-widest">Mesa</span>
                          </div>
                       </div>
 
                       <div class="flex items-center justify-center gap-6 relative z-10">
-                         
-                         <div class="relative flex items-center justify-center">
-                            <Transition name="pop">
-                              <div v-if="opponentPlayedCard" class="relative">
-                                 <span class="absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full text-[10px] font-bold bg-orange-500 text-white px-2 py-0.5 rounded shadow-sm z-20 whitespace-nowrap">
-                                    {{ opponentName }}
-                                 </span>
-                                 <img :src="getCardImagePath(opponentPlayedCard)"
-                                      class="h-36 md:h-44 w-auto object-contain rounded-lg shadow-2xl border border-black/10 transform rotate-6" />
-                              </div>
-                            </Transition>
-                         </div>
+                          
+                          <div class="relative flex items-center justify-center">
+                             <Transition name="pop">
+                               <div v-if="opponentPlayedCard" class="relative">
+                                  <span class="absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full text-[10px] font-bold bg-orange-500 text-white px-2 py-0.5 rounded shadow-sm z-20 whitespace-nowrap">
+                                     {{ opponentName }}
+                                  </span>
+                                  <img :src="getCardImagePath(opponentPlayedCard)"
+                                       class="h-36 md:h-44 w-auto object-contain rounded-lg shadow-2xl border border-black/10 transform rotate-6" />
+                               </div>
+                             </Transition>
+                          </div>
 
-                         <div class="relative flex items-center justify-center">
-                            <Transition name="pop">
-                              <div v-if="myPlayedCard" class="relative">
-                                 <span class="absolute -bottom-2 left-1/2 -translate-x-1/2 translate-y-full text-[10px] font-bold bg-green-600 text-white px-2 py-0.5 rounded shadow-sm z-20">
+                          <div class="relative flex items-center justify-center">
+                             <Transition name="pop">
+                               <div v-if="myPlayedCard" class="relative">
+                                  <span class="absolute -bottom-2 left-1/2 -translate-x-1/2 translate-y-full text-[10px] font-bold bg-green-600 text-white px-2 py-0.5 rounded shadow-sm z-20">
                                     TU
-                                 </span>
-                                 <img :src="getCardImagePath(myPlayedCard)"
-                                      class="h-36 md:h-44 w-auto object-contain rounded-lg shadow-2xl border border-black/10 transform -rotate-3" />
-                              </div>
-                            </Transition>
-                         </div>
+                                  </span>
+                                  <img :src="getCardImagePath(myPlayedCard)"
+                                       class="h-36 md:h-44 w-auto object-contain rounded-lg shadow-2xl border border-black/10 transform -rotate-3" />
+                               </div>
+                             </Transition>
+                          </div>
 
                       </div>
                   </div>
 
                   <div class="flex justify-center w-full px-4">
                       <div class="flex -space-x-10 md:-space-x-12 hover:space-x-[-2rem] transition-all duration-500 ease-out py-4">
-                         <div v-for="(card, index) in myHand" :key="card.id"
+                         <div v-for="(card, index) in myHand" :key="card.id || index"
                               @click="playCard(card)"
                               class="relative transition-all duration-300 ease-out transform origin-bottom hover:-translate-y-10 hover:scale-110 hover:z-20 hover:rotate-0"
                               :style="{
@@ -143,17 +143,20 @@
 
               <div class="col-span-3 border-l border-white/10 bg-black/10 backdrop-blur-sm flex flex-col items-center justify-center py-8">
                   <div class="relative w-24 h-32 flex items-center justify-center scale-110">
-                      <div v-if="game.trumpCard && game.deck.length > 0" class="absolute inset-0 flex items-center justify-center z-0 transform -translate-x-12 rotate-90 transition-transform duration-500">
-                         <img :src="getCardImagePath(game.trumpCard)" class="w-20 h-auto rounded-lg shadow-md brightness-90 border-2 border-white" />
+                      
+                      <div v-if="safeGame.trumpCard && safeGame.deck.length > 0" class="absolute inset-0 flex items-center justify-center z-0 transform -translate-x-12 rotate-90 transition-transform duration-500">
+                         <img :src="getCardImagePath(safeGame.trumpCard)" class="w-20 h-auto rounded-lg shadow-md brightness-90 border-2 border-white" />
                       </div>
-                      <div v-if="game.deck.length > 0" class="relative z-10 w-full h-full bg-blue-900 border-2 border-white rounded-lg shadow-xl flex items-center justify-center">
+                      
+                      <div v-if="safeGame.deck.length > 0" class="relative z-10 w-full h-full bg-blue-900 border-2 border-white rounded-lg shadow-xl flex items-center justify-center">
                          <div class="w-full h-full opacity-40 bg-[url('/pattern.png')] bg-repeat bg-[length:12px_12px] rounded-md"></div>
                          <div class="absolute inset-0 flex items-center justify-center">
                             <span class="bg-slate-900 text-white text-lg font-bold w-8 h-8 rounded-full flex items-center justify-center shadow-lg border border-white/20">
-                               {{ game.deck.length }}
+                               {{ safeGame.deck.length }}
                             </span>
                          </div>
                       </div>
+                      
                       <div v-else class="w-full h-full border-2 border-dashed border-white/20 rounded-lg flex items-center justify-center z-10 bg-green-900/50">
                          <span class="text-[10px] text-white/30 font-bold uppercase text-center">Fim</span>
                       </div>
@@ -179,6 +182,7 @@ import { useRouter } from 'vue-router'
 import { useGameStore } from '@/stores/game'
 import { useAuthStore } from '@/stores/auth'
 import { useSocketStore } from '@/stores/socket'
+import { useAPIStore } from '@/stores/api'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 
@@ -186,42 +190,64 @@ const router = useRouter()
 const gameStore = useGameStore()
 const authStore = useAuthStore()
 const socketStore = useSocketStore()
+const apiStore = useAPIStore()
 
 // --- COMPUTEDS ---
 const game = computed(() => gameStore.activeMultiplayerGame)
-const gameStatus = computed(() => game.value?.status)
-const myID = computed(() => authStore.user?.id)
 
-// Identidade
-const amIPlayer1 = computed(() => game.value?.player1?.id === myID.value)
+// Normalizar Status (Evita erro Playing vs playing)
+const gameStatus = computed(() => game.value?.status?.toLowerCase())
+
+const myID = computed(() => authStore.user?.id)
+const amIPlayer1 = computed(() => game.value?.player1_user_id === myID.value)
 
 // Nomes e Pontos
 const opponentName = computed(() => {
     if (!game.value) return 'Oponente'
-    return amIPlayer1.value 
-        ? (game.value.player2?.nickname || 'Jogador 2') 
-        : (game.value.player1?.nickname || 'Jogador 1')
+    if (amIPlayer1.value) {
+        return game.value.player2?.nickname || 'A aguardar...'
+    } else {
+        return game.value.player1?.nickname || 'Criador da Sala'
+    }
 })
 
-const myScore = computed(() => amIPlayer1.value ? game.value.player1Score : game.value.player2Score)
-const opponentScore = computed(() => amIPlayer1.value ? game.value.player2Score : game.value.player1Score)
+const myScore = computed(() => amIPlayer1.value ? (game.value.player1_points || 0) : (game.value.player2_points || 0))
+const opponentScore = computed(() => amIPlayer1.value ? (game.value.player2_points || 0) : (game.value.player1_points || 0))
 
-// Mãos
+// --- MOCK DATA / SAFE GAME ---
+// Isto é o que impede o erro "table is undefined"
+const safeGame = computed(() => {
+    const g = game.value || {}
+    return {
+        trumpSuit: g.trumpSuit || 'Copas',
+        trumpCard: g.trumpCard || { rank: 'A', suit: 'Copas' },
+        deck: g.deck || new Array(30).fill(null), // Baralho falso para não rebentar
+        table: g.table || [] // Garante que table é sempre um array
+    }
+})
+
+// Mãos (Mock ou Reais)
 const myHand = computed(() => {
     if (!game.value) return []
-    // Ordenar a minha mão (Opcional, se o servidor já não mandar ordenado)
-    const hand = amIPlayer1.value ? game.value.player1Hand : game.value.player2Hand
-    return hand // Podes adicionar .sort(...) aqui se quiseres
+    // Verifica se as mãos existem, senão devolve vazio
+    const p1Hand = game.value.player1Hand || []
+    const p2Hand = game.value.player2Hand || []
+    
+    return amIPlayer1.value ? p1Hand : p2Hand
 })
 
 const enemyHandCount = computed(() => {
-    if (!game.value) return 0
-    return amIPlayer1.value ? game.value.player2Hand.length : game.value.player1Hand.length
+     if (!game.value) return 0
+     // Verifica se as mãos existem antes de ver o length
+     const p1Hand = game.value.player1Hand || []
+     const p2Hand = game.value.player2Hand || []
+     
+     return amIPlayer1.value ? p2Hand.length : p1Hand.length
 })
 
-// Mesa (Quem jogou o quê)
-const myPlayedCard = computed(() => game.value?.table.find(c => c.playedBy === myID.value))
-const opponentPlayedCard = computed(() => game.value?.table.find(c => c.playedBy !== myID.value))
+// Mesa
+const myPlayedCard = computed(() => safeGame.value.table.find(c => c.playedBy === myID.value))
+const opponentPlayedCard = computed(() => safeGame.value.table.find(c => c.playedBy !== myID.value))
 
 // Lógica de Turno
 const isMyTurn = computed(() => game.value?.currentTurn === myID.value)
@@ -229,28 +255,48 @@ const isMyTurn = computed(() => game.value?.currentTurn === myID.value)
 // --- AÇÕES ---
 const playCard = (card) => {
     if (!isMyTurn.value) return 
-    socketStore.playCard(game.value.id, card)
+    // Só envia se tivermos ID válido
+    if (game.value?.id) {
+        socketStore.playCard(game.value.id, card)
+    }
 }
 
 // --- HELPERS VISUAIS ---
 const getSuitIcon = (suit) => {
-  const icons = { 'Copas': '♥', 'Ouros': '♦', 'Espadas': '♠', 'Paus': '♣' }
-  return icons[suit] || '?'
+    const icons = { 'Copas': '♥', 'Ouros': '♦', 'Espadas': '♠', 'Paus': '♣' }
+    return icons[suit] || '?'
 }
 
 const isRedSuit = (suit) => {
-  return suit === 'Copas' || suit === 'Ouros'
+    return suit === 'Copas' || suit === 'Ouros'
 }
 
 const getCardImagePath = (card) => {
-  if (!card) return '/cards/back.png'
-  const suitMap = { 'Copas': 'c', 'Ouros': 'o', 'Espadas': 'e', 'Paus': 'p' }
-  const rankMap = { 'A': '1', '2': '2', '3': '3', '4': '4', '5': '5', '6': '6', '7': '7', 'Q': '12', 'J': '11', 'K': '13' }
-  return `/cards/${suitMap[card.suit]}${rankMap[card.rank]}.png`
+    if (!card) return '/cards/back.png'
+    const suitMap = { 'Copas': 'c', 'Ouros': 'o', 'Espadas': 'e', 'Paus': 'p' }
+    const rankMap = { 'A': '1', '2': '2', '3': '3', '4': '4', '5': '5', '6': '6', '7': '7', 'Q': '12', 'J': '11', 'K': '13' }
+    if (!suitMap[card.suit] || !rankMap[card.rank]) return '/cards/back.png'
+    return `/cards/${suitMap[card.suit]}${rankMap[card.rank]}.png`
+}
+
+// Buscar detalhes à API ao entrar (Nomes, etc)
+const fetchGameDetails = async () => {
+    if (!game.value?.id) return
+    try {
+        const response = await apiStore.get(`games/${game.value.id}`)
+        // Atualiza estado local mantendo dados do socket
+        gameStore.activeMultiplayerGame = { ...gameStore.activeMultiplayerGame, ...response.data.data }
+    } catch (e) {
+        console.error('Erro ao carregar detalhes do jogo:', e)
+    }
 }
 
 onMounted(() => {
-  if (!gameStore.activeMultiplayerGame) router.push('/lobby')
+    if (!gameStore.activeMultiplayerGame) {
+        router.push('/lobby')
+        return
+    }
+    fetchGameDetails()
 })
 </script>
 
