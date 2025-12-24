@@ -1,7 +1,12 @@
 <template>
   <div class="min-h-screen bg-slate-100 flex flex-col font-sans text-slate-800">
+    <div v-if="isLoading" class="flex-1 flex flex-col items-center justify-center">
+      <div class="animate-spin rounded-full h-16 w-16 border-b-4 border-slate-600"></div>
+      <p class="mt-4 text-slate-500 font-medium">A carregar jogo...</p>
+    </div>
+
     <div
-      v-if="gameStatus === 'pending'"
+      v-else-if="gameStatus === 'pending'"
       class="flex-1 flex flex-col items-center justify-center p-4"
     >
       <Card class="w-full max-w-md text-center shadow-xl border-dashed border-2 border-slate-300">
@@ -13,17 +18,20 @@
           </div>
           <CardTitle class="text-2xl">À espera de oponente...</CardTitle>
           <CardDescription>
-            Jogo #{{ game?.id }} • Bisca de {{ game?.difficulty || '3' }}
+            Jogo #{{ game?.id }} • Bisca de {{ game?.type || '?' }}
           </CardDescription>
         </CardHeader>
         <CardContent class="space-y-4">
           <p class="text-slate-600">Aguarda que alguém entre pelo Lobby.</p>
-          <Button variant="outline" @click="router.push('/lobby')">Voltar ao Lobby</Button>
+          <Button variant="outline" @click="quitGameAndGoLobby">Voltar ao Lobby</Button>
         </CardContent>
       </Card>
     </div>
 
-    <div v-else-if="gameStatus === 'playing'" class="flex-1 flex flex-col">
+    <div
+      v-else-if="gameStatus === 'playing' || gameStatus === 'ended'"
+      class="flex-1 flex flex-col"
+    >
       <header
         class="bg-white border-b border-slate-200 px-6 py-3 shadow-sm flex items-center justify-between z-20 relative"
       >
@@ -47,9 +55,11 @@
           </div>
         </div>
 
-        <div class="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2">
+        <div
+          class="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 flex flex-col items-center"
+        >
           <div
-            class="flex items-center gap-3 px-4 py-1.5 rounded-full border shadow-sm transition-all duration-300"
+            class="flex items-center gap-3 px-4 py-1.5 rounded-full border shadow-sm transition-all duration-300 mb-2"
             :class="
               isMyTurn
                 ? 'bg-green-50 text-green-700 border-green-200 ring-2 ring-green-100'
@@ -69,6 +79,14 @@
             <span class="text-sm font-bold tracking-wide">
               {{ isMyTurn ? 'A TUA VEZ' : `Vez de ${opponentName}` }}
             </span>
+          </div>
+
+          <div class="w-32 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+            <div
+              class="h-full transition-all duration-100 ease-linear"
+              :class="timeLeft < 5 ? 'bg-red-500' : 'bg-blue-500'"
+              :style="{ width: `${(timeLeft / 20) * 100}%` }"
+            ></div>
           </div>
         </div>
 
@@ -92,9 +110,7 @@
           <div
             class="absolute inset-0 bg-[radial-gradient(circle_at_center,_#1a5d3a_0%,_#0f3923_100%)] z-[-1]"
           ></div>
-          <div
-            class="absolute inset-0 opacity-20 bg-[url('https://www.transparenttextures.com/patterns/felt.png')] z-[-1] pointer-events-none"
-          ></div>
+
           <div
             class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-5 z-0"
           >
@@ -108,7 +124,7 @@
                   <div
                     v-for="(_, index) in enemyHandCount"
                     :key="index"
-                    class="w-16 h-24 md:w-20 md:h-28 rounded-lg shadow-lg border-2 border-white bg-blue-900 relative transition-transform duration-500"
+                    class="w-16 h-24 md:w-20 md:h-28 rounded-lg shadow-lg border-2 border-white bg-blue-900 relative"
                     :style="{ transform: `translateY(${index % 2 === 0 ? '0px' : '4px'})` }"
                   >
                     <img
@@ -175,6 +191,13 @@
                   class="flex -space-x-10 md:-space-x-12 hover:space-x-[-2rem] transition-all duration-500 ease-out py-4"
                 >
                   <div
+                    v-if="myHand.length === 0 && gameStatus === 'playing'"
+                    class="text-white bg-red-500/50 p-2 rounded"
+                  >
+                    ⚠️ A aguardar cartas do servidor...
+                  </div>
+
+                  <div
                     v-for="(card, index) in myHand"
                     :key="card.id || index"
                     @click="playCard(card)"
@@ -209,7 +232,6 @@
                     class="w-20 h-auto rounded-lg shadow-md brightness-90 border-2 border-white"
                   />
                 </div>
-
                 <div
                   v-if="safeGame.deck.length > 0"
                   class="relative z-10 w-full h-full rounded-lg shadow-xl flex items-center justify-center"
@@ -226,7 +248,6 @@
                     </span>
                   </div>
                 </div>
-
                 <div
                   v-else
                   class="w-full h-full border-2 border-dashed border-white/20 rounded-lg flex items-center justify-center z-10 bg-green-900/50"
@@ -240,10 +261,21 @@
       </main>
     </div>
 
-    <div v-else class="text-center p-10">
-      <h1 class="text-xl font-bold text-red-500">Erro: Jogo não encontrado</h1>
-      <Button class="mt-4" @click="router.push('/lobby')">Voltar</Button>
+    <div v-else class="flex flex-col items-center justify-center min-h-screen p-10 gap-4">
+      <h1 class="text-xl font-bold text-red-500">Estado Desconhecido</h1>
+      <div class="bg-white p-4 rounded shadow text-left text-sm">
+        <p><strong>ID Jogo:</strong> {{ game?.id }}</p>
+        <p><strong>Status API:</strong> {{ game?.status || 'N/A' }}</p>
+        <p><strong>Status Calculado:</strong> {{ gameStatus || 'N/A' }}</p>
+      </div>
+      <div class="flex gap-4">
+        <Button @click="fetchGameDetails" class="bg-blue-600 text-white"
+          >🔄 Tentar Novamente</Button
+        >
+        <Button variant="outline" @click="quitGameAndGoLobby">Sair para o Lobby</Button>
+      </div>
     </div>
+
     <div
       v-if="showGameOverModal"
       class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 backdrop-blur-sm animate-in fade-in duration-500"
@@ -254,7 +286,7 @@
       >
         <div
           v-if="isWinner"
-          class="absolute inset-0 pointer-events-none opacity-30 bg-[url('https://www.transparenttextures.com/patterns/confetti.png')]"
+          class="absolute inset-0 pointer-events-none opacity-20 bg-yellow-200"
         ></div>
 
         <CardHeader>
@@ -264,9 +296,8 @@
           <CardTitle
             class="text-4xl font-black uppercase tracking-widest"
             :class="isWinner ? 'text-yellow-600' : 'text-slate-600'"
+            >{{ winnerMessage }}</CardTitle
           >
-            {{ winnerMessage }}
-          </CardTitle>
           <CardDescription class="text-lg mt-4 bg-white/50 p-4 rounded-xl border">
             <div class="grid grid-cols-2 divide-x divide-slate-300">
               <div class="flex flex-col">
@@ -292,7 +323,7 @@
                 ? 'bg-yellow-500 hover:bg-yellow-600 text-white'
                 : 'bg-slate-700 hover:bg-slate-800 text-white'
             "
-            @click="router.push('/lobby')"
+            @click="quitGameAndGoLobby"
           >
             Voltar ao Lobby
           </Button>
@@ -303,7 +334,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '@/stores/game'
 import { useAuthStore } from '@/stores/auth'
@@ -317,37 +348,49 @@ const gameStore = useGameStore()
 const authStore = useAuthStore()
 const socketStore = useSocketStore()
 const apiStore = useAPIStore()
+
 const showGameOverModal = ref(false)
 const winnerMessage = ref('')
 const isWinner = ref(false)
+const isLoading = ref(true)
+
+const timeLeft = ref(20)
+let timerInterval = null
 
 // --- COMPUTEDS ---
 const game = computed(() => gameStore.activeMultiplayerGame)
 
-// Normalizar Status (Evita erro Playing vs playing)
-const gameStatus = computed(() => game.value?.status?.toLowerCase())
-
-const myID = computed(() => authStore.user?.id)
-const amIPlayer1 = computed(() => game.value?.player1_user_id === myID.value)
-
-// Nomes e Pontos
-const opponentName = computed(() => {
-  if (!game.value) return 'Oponente'
-  if (amIPlayer1.value) {
-    return game.value.player2?.nickname || 'A aguardar...'
-  } else {
-    return game.value.player1?.nickname || 'Criador da Sala'
-  }
+const gameStatus = computed(() => {
+  const s = game.value?.status?.toLowerCase()
+  if (!s) return null
+  if (['pe', 'pending'].includes(s)) return 'pending'
+  if (['pl', 'playing'].includes(s)) return 'playing'
+  if (['e', 'ended', 'i', 'interrupted'].includes(s)) return 'ended'
+  return s
 })
 
-const myScore = computed(() =>
-  amIPlayer1.value ? game.value.player1_points || 0 : game.value.player2_points || 0,
-)
-const opponentScore = computed(() =>
-  amIPlayer1.value ? game.value.player2_points || 0 : game.value.player1_points || 0,
-)
+const myID = computed(() => authStore.user?.id)
+// 🔥 CORREÇÃO 1: Adicionado optional chaining (?.) e fallback
+const amIPlayer1 = computed(() => {
+  return Number(game.value?.player1_user_id) === Number(myID.value)
+})
+const opponentName = computed(() => {
+  if (!game.value) return 'Oponente'
+  if (amIPlayer1.value) return game.value.player2?.nickname || 'A aguardar...'
+  return game.value.player1?.nickname || 'Criador da Sala'
+})
 
-// --- MOCK DATA / SAFE GAME ---
+// 🔥 CORREÇÃO 1: Adicionada proteção para não crashar se game.value for null
+const myScore = computed(() => {
+  if (!game.value) return 0
+  return amIPlayer1.value ? game.value.player1_points || 0 : game.value.player2_points || 0
+})
+
+const opponentScore = computed(() => {
+  if (!game.value) return 0
+  return amIPlayer1.value ? game.value.player2_points || 0 : game.value.player1_points || 0
+})
+
 const safeGame = computed(() => {
   const g = game.value || {}
   return {
@@ -358,12 +401,10 @@ const safeGame = computed(() => {
   }
 })
 
-// Mãos
 const myHand = computed(() => {
   if (!game.value) return []
   const p1Hand = game.value.player1Hand || []
   const p2Hand = game.value.player2Hand || []
-
   return amIPlayer1.value ? p1Hand : p2Hand
 })
 
@@ -371,20 +412,16 @@ const enemyHandCount = computed(() => {
   if (!game.value) return 0
   const p1Hand = game.value.player1Hand || []
   const p2Hand = game.value.player2Hand || []
-
   return amIPlayer1.value ? p2Hand.length : p1Hand.length
 })
 
-// Mesa
 const myPlayedCard = computed(() => safeGame.value.table.find((c) => c.playedBy === myID.value))
 const opponentPlayedCard = computed(() =>
   safeGame.value.table.find((c) => c.playedBy !== myID.value),
 )
-
-// Lógica de Turno
 const isMyTurn = computed(() => game.value?.currentTurn === myID.value)
 
-// --- AÇÕES ---
+// --- ACTIONS ---
 const playCard = (card) => {
   if (!isMyTurn.value) return
   if (game.value?.id) {
@@ -392,15 +429,28 @@ const playCard = (card) => {
   }
 }
 
-// --- HELPERS VISUAIS ---
+watch(
+  () => game.value?.turnDeadline,
+  (newDeadline) => {
+    if (newDeadline) startVisualTimer(newDeadline)
+  },
+)
+
+const startVisualTimer = (deadline) => {
+  if (timerInterval) clearInterval(timerInterval)
+  timerInterval = setInterval(() => {
+    const now = Date.now()
+    const remaining = Math.max(0, Math.ceil((deadline - now) / 1000))
+    timeLeft.value = remaining
+    if (remaining <= 0) clearInterval(timerInterval)
+  }, 100)
+}
+
 const getSuitIcon = (suit) => {
   const icons = { Copas: '♥', Ouros: '♦', Espadas: '♠', Paus: '♣' }
   return icons[suit] || '?'
 }
-
-const isRedSuit = (suit) => {
-  return suit === 'Copas' || suit === 'Ouros'
-}
+const isRedSuit = (suit) => suit === 'Copas' || suit === 'Ouros'
 
 const getCardImagePath = (card) => {
   if (!card) return '/cards/semFace.png'
@@ -421,40 +471,77 @@ const getCardImagePath = (card) => {
   return `/cards/${suitMap[card.suit]}${rankMap[card.rank]}.png`
 }
 
-// Buscar detalhes à API ao entrar (Nomes, etc)
 const fetchGameDetails = async () => {
   if (!game.value?.id) return
+  isLoading.value = true
   try {
     const response = await apiStore.get(`games/${game.value.id}`)
-    gameStore.activeMultiplayerGame = { ...gameStore.activeMultiplayerGame, ...response.data.data }
+    const gameData = response.data.data || response.data
+    gameStore.activeMultiplayerGame = { ...gameStore.activeMultiplayerGame, ...gameData }
   } catch (e) {
-    console.error('Erro ao carregar detalhes do jogo:', e)
+    console.error('❌ Erro API:', e)
+  } finally {
+    isLoading.value = false
   }
 }
 
-// ... (imports mantêm-se)
+const quitGameAndGoLobby = () => {
+  gameStore.activeMultiplayerGame = null
+  sessionStorage.removeItem('currentGameId')
+  router.push('/lobby')
+}
 
-onMounted(() => {
-  if (!gameStore.activeMultiplayerGame) {
+onMounted(async () => {
+  let gameId = gameStore.activeMultiplayerGame?.id
+
+  if (!gameId) {
+    gameId = sessionStorage.getItem('currentGameId')
+    if (gameId) {
+      gameStore.activeMultiplayerGame = { id: Number(gameId) }
+    }
+  }
+
+  if (!gameId) {
     router.push('/lobby')
     return
   }
-  fetchGameDetails()
 
-  // ESCUTAR O FIM DO JOGO
+  await fetchGameDetails()
+  socketStore.joinGame(gameId)
+
+  socketStore.socket.on('game-update', (updatedGame) => {
+    console.log('🔄 Game Update:', updatedGame)
+    gameStore.activeMultiplayerGame = { ...gameStore.activeMultiplayerGame, ...updatedGame }
+  })
+
+  socketStore.socket.on('game-error', (msg) => {
+    alert('Erro no jogo: ' + msg)
+  })
+
+  socketStore.socket.on('game-start', (gameState) => {
+    gameStore.activeMultiplayerGame = { ...gameStore.activeMultiplayerGame, ...gameState }
+  })
+
   socketStore.socket.on('game-ended', async (result) => {
-    // 1. Mostrar o Modal Visualmente
     showGameOverModal.value = true
+    sessionStorage.removeItem('currentGameId')
 
-    // 2. Definir mensagens
+    if (result.reason === 'Timeout') {
+      winnerMessage.value =
+        Number(result.winnerId) === Number(myID.value)
+          ? 'Oponente Excedeu o Tempo! ⚡'
+          : 'Tempo Esgotado! 🐢'
+      isWinner.value = Number(result.winnerId) === Number(myID.value)
+      if (isWinner.value) await finalizeGameInAPI(result)
+      return
+    }
+
     if (result.winnerId === 'Draw') {
       winnerMessage.value = 'Empate! 🤝'
       isWinner.value = false
     } else if (Number(result.winnerId) === Number(myID.value)) {
       winnerMessage.value = 'VITÓRIA! 🏆'
       isWinner.value = true
-
-      // 🔥 3. SÓ O VENCEDOR ENVIA OS DADOS PARA A API 🔥
       await finalizeGameInAPI(result)
     } else {
       winnerMessage.value = 'Derrota... 😢'
@@ -463,32 +550,31 @@ onMounted(() => {
   })
 })
 
-// --- FUNÇÃO NOVA: Gravar na BD ---
+onUnmounted(() => {
+  if (timerInterval) clearInterval(timerInterval)
+  socketStore.socket.off('game-update')
+  socketStore.socket.off('game-start')
+  socketStore.socket.off('game-ended')
+  socketStore.socket.off('game-error')
+})
+
 const finalizeGameInAPI = async (result) => {
   if (!game.value?.id) return
-
-  console.log('🏆 Sou o vencedor! A gravar resultado na BD...')
-
   try {
     const payload = {
       status: 'Ended',
       winner_user_id: result.winnerId,
       player1_points: result.p1Points,
       player2_points: result.p2Points,
-      // Opcional: Calcular perdedor
       loser_user_id:
         Number(result.winnerId) === Number(game.value.player1_user_id)
           ? game.value.player2_user_id
           : game.value.player1_user_id,
     }
-
     await apiStore.put(`games/${game.value.id}`, payload)
-    console.log('✅ Jogo guardado no histórico com sucesso!')
-
-    // Atualizar saldo do user (opcional, se a API não devolver logo o user atualizado)
     authStore.refreshUser()
   } catch (error) {
-    console.error('❌ Erro ao gravar fim de jogo na API:', error)
+    console.error('API Error:', error)
   }
 }
 </script>
@@ -504,7 +590,6 @@ const finalizeGameInAPI = async (result) => {
   opacity: 0;
   transform: scale(0.5);
 }
-
 @keyframes pop-in {
   0% {
     opacity: 0;

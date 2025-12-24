@@ -5,81 +5,106 @@ import { useSocketStore } from './socket'
 
 export const useAuthStore = defineStore('auth', () => {
   // --- ESTADO ---
-  const user = ref(null)
-  // Tenta recuperar o token do localStorage ao iniciar
+
+  // 🔥 CORREÇÃO 1: Tenta recuperar o USER do localStorage logo ao iniciar
+  const user = ref(localStorage.getItem('user') ? JSON.parse(localStorage.getItem('user')) : null)
+
+  // Tenta recuperar o TOKEN
   const token = ref(localStorage.getItem('token'))
+
+  // Configurar header logo no arranque se o token existir
+  if (token.value) {
+    axios.defaults.headers.common['Authorization'] = `Bearer ${token.value}`
+  }
 
   // --- GETTERS ---
   const isLoggedIn = computed(() => !!token.value)
   const userName = computed(() => (user.value ? user.value.name : ''))
+  const userCoins = computed(() => (user.value ? user.value.coins_balance : 0)) // Getter útil para moedas
 
   // --- AÇÕES ---
 
   // 1. Fazer Login
   async function login(credentials) {
     try {
-      // Faz o pedido à nossa API
       const response = await axios.post('http://localhost:8000/api/login', credentials)
 
-      // Se correu bem, guarda os dados
       token.value = response.data.access_token
       user.value = response.data.user
 
-      // Persistir no browser (para não perder login no F5)
+      // 🔥 CORREÇÃO 2: Gravar TOKEN e USER no localStorage
       localStorage.setItem('token', token.value)
+      localStorage.setItem('user', JSON.stringify(user.value))
+
+      // Configurar Axios
+      axios.defaults.headers.common['Authorization'] = `Bearer ${token.value}`
 
       // Fazer o join na socket
       const socketStore = useSocketStore()
       socketStore.emitJoin()
 
-      // Configurar o Axios para usar este token daqui para a frente
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token.value}`
-
       return true
     } catch (error) {
       console.error('Erro no Login:', error)
-      throw error // Lança o erro para a página de login tratar (ex: mostrar mensagem)
+      throw error
     }
   }
 
   // 2. Fazer Logout
   async function logout() {
     try {
-      // Tenta avisar a API para apagar o token
       if (token.value) {
         await axios.post('http://localhost:8000/api/logout')
       }
     } catch (error) {
       console.error('Erro ao fazer logout na API', error)
     } finally {
-      // Limpeza local (acontece sempre, mesmo se a API der erro)
+      // 🔥 CORREÇÃO 3: Limpar tudo do localStorage
       token.value = null
       user.value = null
       localStorage.removeItem('token')
+      localStorage.removeItem('user')
       delete axios.defaults.headers.common['Authorization']
+
+      // Desligar socket se necessário (opcional)
+      // const socketStore = useSocketStore()
+      // socketStore.socket.disconnect()
     }
   }
 
-  // 3. Restaurar Sessão (Útil para quando dás refresh à página)
+  // 3. Restaurar Sessão / Verificar Token
   async function checkAuth() {
     if (token.value) {
-      // Configura o header
       axios.defaults.headers.common['Authorization'] = `Bearer ${token.value}`
-
-      // Opcional: Pede os dados frescos do utilizador à API
       try {
         const response = await axios.get('http://localhost:8000/api/users/me')
-        user.value = response.data
+        user.value = response.data.data || response.data
 
-        // Se já estiver logado, faz join na socket
+        // Atualizar o localStorage com dados frescos
+        localStorage.setItem('user', JSON.stringify(user.value))
+
+        // Se já estiver logado, garante que está ligado ao socket
         const socketStore = useSocketStore()
         if (!socketStore.joined) {
-            socketStore.emitJoin()
+          socketStore.emitJoin()
         }
       } catch (error) {
-        // Se o token for inválido (expirou), faz logout forçado
+        // Se der erro (ex: 401 Unauthorized), faz logout
+        console.warn('Sessão expirada ou inválida')
         logout()
       }
+    }
+  }
+
+  // 4. Atualizar Dados do Utilizador (Moedas/Pontos) sem fazer login de novo
+  async function refreshUser() {
+    if (!token.value) return
+    try {
+      const response = await axios.get('http://localhost:8000/api/users/me')
+      user.value = response.data.data || response.data
+      localStorage.setItem('user', JSON.stringify(user.value))
+    } catch (error) {
+      console.error('Erro ao atualizar dados do utilizador:', error)
     }
   }
 
@@ -88,8 +113,10 @@ export const useAuthStore = defineStore('auth', () => {
     token,
     isLoggedIn,
     userName,
+    userCoins,
     login,
     logout,
     checkAuth,
+    refreshUser,
   }
 })

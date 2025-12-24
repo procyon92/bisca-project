@@ -114,6 +114,17 @@ class GameController extends Controller
         return new GameResource($game);
     }
 
+    public function destroy(Game $game)
+    {
+        // Verifica se o jogo pode ser apagado (ex: apenas se estiver pendente)
+        if ($game->status == 'Pending' || $game->status == 'PE') {
+            $game->delete(); // Soft delete se usares SoftDeletes trait, ou hard delete
+            return response()->json(['message' => 'Jogo apagado']);
+        }
+
+        return response()->json(['message' => 'Não podes apagar este jogo'], 403);
+    }
+
     /**
      * ATUALIZAR JOGO (FIM DE JOGO / JOIN)
      * Recebe o resultado final e fecha o jogo.
