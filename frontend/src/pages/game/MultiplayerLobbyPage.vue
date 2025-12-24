@@ -48,6 +48,10 @@
             >
               Cancelar Sala 🗑️
             </Button>
+
+            <Button @click="router.push('/game')" class="w-full mt-2 bg-orange-600 text-white">
+              Ir para o Jogo ➡️
+            </Button>
           </CardContent>
         </div>
 
@@ -237,12 +241,10 @@ const activeFilter = ref('Todos')
 // --- COMPUTED PROPERTIES ---
 
 const filteredGames = computed(() => {
-  // 1. PROTEÇÃO: Se a lista ainda não existir, devolve vazio e não faz nada
   if (!gameStore.multiplayerGames || !Array.isArray(gameStore.multiplayerGames)) {
     return []
   }
 
-  // 2. O código normal continua aqui...
   let games = gameStore.multiplayerGames.filter(
     (g) => (g.status === 'PE' || g.status === 'Pending') && g.player1_user_id !== myUserId.value,
   )
@@ -255,57 +257,43 @@ const filteredGames = computed(() => {
 
 // --- AÇÕES ---
 
-// 1. Fetch Inicial (API) - Fundamental para ver jogos que já existem
 const fetchLobbyGames = async () => {
   try {
     const response = await apiStore.get('games/lobby')
-
-    // DEBUG: Vê o que a API trouxe
     console.log('Dados do Lobby:', response.data)
-
-    // Se usas Laravel Resources, os dados vêm em response.data.data
-    // Se usas return response()->json($games), vêm em response.data
-    // O código abaixo tenta adivinhar:
     gameStore.multiplayerGames = response.data.data || response.data || []
   } catch (error) {
     console.error('Erro ao buscar jogos do lobby:', error)
-    gameStore.multiplayerGames = [] // Em caso de erro, garante que é array vazio
+    gameStore.multiplayerGames = []
   }
 }
 
-// 2. Criar Jogo (API -> Socket)
+// 2. CRIAR JOGO
 const createNewGame = async (difficulty) => {
-  if (gameStore.activeMultiplayerGame) return // Já tenho jogo
+  if (gameStore.activeMultiplayerGame) return
 
   isLoading.value = true
   loadingType.value = difficulty
 
   try {
-    // A: Criar na BD
     const response = await apiStore.post('games', { type: difficulty })
-
-    // CORREÇÃO AQUI:
-    // Baseado no teu log, o ID está diretamente dentro de 'data'.
-    // Tentamos response.data.data (padrão Axios+Laravel) OU response.data (se o interceptor já limpou)
     const gameData = response.data.data || response.data
 
-    // Verificação de segurança: O jogo tem ID?
     if (!gameData || !gameData.id) {
       throw new Error('Resposta da API sem ID de jogo')
     }
 
-    // B: Enviar para Socket (para avisar os outros)
     socketStore.createGame(gameData)
-
-    // C: Definir estado local "Waiting"
     gameStore.activeMultiplayerGame = gameData
+
+    // 🔥 CORREÇÃO 1: Guardar na Sessão e Redirecionar
+    sessionStorage.setItem('currentGameId', gameData.id)
+    router.push('/game')
 
     console.log('Sala criada com sucesso:', gameData)
   } catch (error) {
     console.error('Erro ao criar sala:', error)
-    // Mostra o objeto completo para ajudar a diagnosticar se falhar
     if (error.response) console.error('Detalhe do erro:', error.response)
-
     alert('Erro ao criar sala. Tenta novamente.')
   } finally {
     isLoading.value = false
@@ -313,34 +301,33 @@ const createNewGame = async (difficulty) => {
   }
 }
 
-// 3. Entrar num Jogo
+// 3. ENTRAR JOGO
 const joinGame = async (gameId) => {
   if (isLoading.value) return
   isLoading.value = true
 
   try {
-    // 1. Atualizar API (Laravel)
-    // Nota: Confirma se o status deve ser 'Playing' ou 'PL' dependendo do teu Controller
     const updateData = { status: 'Playing', player2_user_id: myUserId.value }
     await apiStore.put(`games/${gameId}`, updateData)
     console.log('✅ API Atualizada')
 
-    // 2. Juntar à sala no Socket
     socketStore.joinGame(gameId)
 
-    // 3. 🔥 ARRANCAR O MOTOR DE JOGO
+    // Buscar dados do jogo
     const game = gameStore.multiplayerGames.find((g) => g.id === gameId)
-
-    // CORREÇÃO CRUCIAL AQUI:
-    // Tenta buscar no objeto 'player1' (Resource) ou na raiz (Model raw)
     const p1Id = game?.player1?.id || game?.player1_user_id
 
     if (p1Id) {
-      console.log(`🚀 A enviar Start Engine: G:${gameId} P1:${p1Id} P2:${myUserId.value}`)
+      console.log(`🚀 Start Engine: G:${gameId} P1:${p1Id} P2:${myUserId.value}`)
       socketStore.startGameEngine(gameId, p1Id, myUserId.value)
+
+      // 🔥 CORREÇÃO 2: Definir Jogo Ativo, Guardar Sessão e Redirecionar
+      gameStore.activeMultiplayerGame = game
+      sessionStorage.setItem('currentGameId', gameId)
+      router.push('/game')
     } else {
-      console.error('❌ Erro: Não consegui encontrar o ID do Player 1 neste jogo!', game)
-      alert('Erro interno: ID do criador da sala não encontrado.')
+      console.error('❌ Erro: ID do criador da sala não encontrado!', game)
+      alert('Erro interno.')
     }
   } catch (error) {
     console.error('Erro ao entrar:', error)
@@ -350,28 +337,33 @@ const joinGame = async (gameId) => {
   }
 }
 
-// 4. Atualizar Lista
 const refreshList = async () => {
   isRefreshing.value = true
-  // Pede ao socket E à API para garantir sincronismo
   socketStore.emitJoin()
   await fetchLobbyGames()
   isRefreshing.value = false
 }
 
-// 5. Cancelar Jogo
 const cancelMyGame = () => {
   if (gameStore.activeMultiplayerGame) {
-    // Avisa socket para remover da lista
     socketStore.cancelGame(gameStore.activeMultiplayerGame.id)
-    // Limpa estado local
     gameStore.activeMultiplayerGame = null
+    sessionStorage.removeItem('currentGameId')
   }
 }
 
 onMounted(() => {
-  socketStore.emitJoin() // Conecta aos rooms do socket
-  fetchLobbyGames() // Busca a lista inicial na BD
+  if (gameStore.activeMultiplayerGame) {
+    const status = gameStore.activeMultiplayerGame.status
+    // Se o estado for Ended (E) ou Interrupted (I), removemos da memória para não mostrar o card "A aguardar"
+    if (status === 'Ended' || status === 'E' || status === 'Interrupted' || status === 'I') {
+      gameStore.activeMultiplayerGame = null
+      sessionStorage.removeItem('currentGameId')
+    }
+  }
+
+  socketStore.emitJoin()
+  fetchLobbyGames()
 })
 </script>
 

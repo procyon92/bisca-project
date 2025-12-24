@@ -1,11 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { useAuthStore } from '@/stores/auth' // <--- A LINHA QUE FALTAVA
+import { useAuthStore } from '@/stores/auth'
+
 // Importa os componentes das páginas
 import HomePage from '@/pages/home/HomePage.vue'
 import LoginPage from '@/pages/login/LoginPage.vue'
-import AboutPage from '@/pages/about/AboutPage.vue' // A nossa página de teste
+import AboutPage from '@/pages/about/AboutPage.vue'
 import SingleplayerGamePage from '@/pages/game/SinglePlayerGamePage.vue'
-import Register from '@/pages/register/Register.vue' // Ajusta o caminho se necessário
+import Register from '@/pages/register/Register.vue'
 import Profile from '@/pages/profile/Profile.vue'
 import MultiplayerLobbyPage from '@/pages/game/MultiplayerLobbyPage.vue'
 import MultiplayerGamePage from '@/pages/game/MultiplayerGamePage.vue'
@@ -32,52 +33,60 @@ const router = createRouter({
       meta: { title: 'Bisca DAD - Login' },
     },
     {
-      path: '/about-test', // Rota para a nossa página de teste
+      path: '/about-test',
       name: 'about-test',
       component: AboutPage,
       meta: { title: 'Bisca DAD - Debug' },
     },
-
     {
       path: '/game/singleplayer',
       name: 'singleplayer',
       component: SingleplayerGamePage,
       meta: { title: 'Bisca DAD - Jogo Singleplayer' },
     },
-    // Dentro do array routes:
     {
       path: '/register',
       name: 'register',
       component: Register,
+      meta: { title: 'Registo' },
     },
     {
       path: '/profile',
       name: 'profile',
       component: Profile,
+      meta: { title: 'O Meu Perfil', requiresAuth: true },
     },
     {
       path: '/lobby',
       name: 'lobby',
       component: MultiplayerLobbyPage,
-      meta: { title: 'Lobby - Bisca DAD' },
+      meta: { title: 'Lobby - Bisca DAD', requiresAuth: true },
     },
 
+    // 🔥 CORREÇÃO: Redirecionar o caminho antigo para o novo
     {
       path: '/game/multiplayer',
-      name: 'multiplayer-game',
-      component: MultiplayerGamePage,
-      meta: { title: 'Jogo Online - Bisca DAD' },
+      redirect: '/game' 
     },
+
+    // Rota Principal do Jogo
+    {
+      path: '/game',
+      name: 'game',
+      component: MultiplayerGamePage,
+      meta: { title: 'Jogo Online - Bisca DAD', requiresAuth: true },
+    },
+
     {
       path: '/store',
       name: 'store',
       component: Store,
-      meta: { requiresAuth: true },
+      meta: { title: 'Loja', requiresAuth: true },
     },
     {
-      path: '/GameHistory', 
+      path: '/GameHistory',
       name: 'GameHistory',
-      component: GameHistory, 
+      component: GameHistory,
       meta: { title: 'Histórico de Jogos', requiresAuth: true }
     },
     {
@@ -90,13 +99,13 @@ const router = createRouter({
       path: '/WalletHistory',
       name: 'WalletHistory',
       component: WalletHistory,
-      meta: { requiresAuth: true },
+      meta: { title: 'Histórico de Moedas', requiresAuth: true },
     },
     {
       path: '/admin/WalletHistory',
       name: 'admin-WalletHistory',
       component: GlobalWalletHistory,
-      meta: { requiresAuth: true }, // Podes adicionar lógica extra para verificar admin
+      meta: { title: 'Histórico Global Moedas', requiresAuth: true },
     },
     {
       path: '/leaderboard',
@@ -107,8 +116,16 @@ const router = createRouter({
   ],
 })
 
+// Guard Global para verificar Autenticação
 router.beforeEach((to, from, next) => {
   document.title = to.meta.title || 'Bisca DAD'
-  next()
+  const authStore = useAuthStore()
+
+  if (to.meta.requiresAuth && !authStore.user) {
+    next({ name: 'login' })
+  } else {
+    next()
+  }
 })
+
 export default router
