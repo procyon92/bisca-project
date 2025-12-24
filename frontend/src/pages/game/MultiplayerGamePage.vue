@@ -432,6 +432,8 @@ const fetchGameDetails = async () => {
   }
 }
 
+// ... (imports mantêm-se)
+
 onMounted(() => {
   if (!gameStore.activeMultiplayerGame) {
     router.push('/lobby')
@@ -439,21 +441,56 @@ onMounted(() => {
   }
   fetchGameDetails()
 
-  socketStore.socket.on('game-ended', (result) => {
+  // ESCUTAR O FIM DO JOGO
+  socketStore.socket.on('game-ended', async (result) => {
+    // 1. Mostrar o Modal Visualmente
     showGameOverModal.value = true
 
+    // 2. Definir mensagens
     if (result.winnerId === 'Draw') {
       winnerMessage.value = 'Empate! 🤝'
       isWinner.value = false
     } else if (Number(result.winnerId) === Number(myID.value)) {
       winnerMessage.value = 'VITÓRIA! 🏆'
       isWinner.value = true
+
+      // 🔥 3. SÓ O VENCEDOR ENVIA OS DADOS PARA A API 🔥
+      await finalizeGameInAPI(result)
     } else {
       winnerMessage.value = 'Derrota... 😢'
       isWinner.value = false
     }
   })
 })
+
+// --- FUNÇÃO NOVA: Gravar na BD ---
+const finalizeGameInAPI = async (result) => {
+  if (!game.value?.id) return
+
+  console.log('🏆 Sou o vencedor! A gravar resultado na BD...')
+
+  try {
+    const payload = {
+      status: 'Ended',
+      winner_user_id: result.winnerId,
+      player1_points: result.p1Points,
+      player2_points: result.p2Points,
+      // Opcional: Calcular perdedor
+      loser_user_id:
+        Number(result.winnerId) === Number(game.value.player1_user_id)
+          ? game.value.player2_user_id
+          : game.value.player1_user_id,
+    }
+
+    await apiStore.put(`games/${game.value.id}`, payload)
+    console.log('✅ Jogo guardado no histórico com sucesso!')
+
+    // Atualizar saldo do user (opcional, se a API não devolver logo o user atualizado)
+    authStore.refreshUser()
+  } catch (error) {
+    console.error('❌ Erro ao gravar fim de jogo na API:', error)
+  }
+}
 </script>
 
 <style scoped>
