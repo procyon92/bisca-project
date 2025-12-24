@@ -82,7 +82,7 @@
                           <div v-for="(_, index) in enemyHandCount" :key="index"
                                class="w-16 h-24 md:w-20 md:h-28 rounded-lg shadow-lg border-2 border-white bg-blue-900 relative transition-transform duration-500"
                                :style="{ transform: `translateY(${index % 2 === 0 ? '0px' : '4px'})` }">
-                               <div class="w-full h-full opacity-40 bg-[url('/pattern.png')] bg-repeat bg-[length:12px_12px] rounded-md"></div>
+                               <img :src="'/cards/semFace.png'" class="w-full h-full object-cover rounded-md opacity-90 border border-white/20" />
                           </div>
                       </div>
                   </div>
@@ -103,7 +103,7 @@
                                   <span class="absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full text-[10px] font-bold bg-orange-500 text-white px-2 py-0.5 rounded shadow-sm z-20 whitespace-nowrap">
                                      {{ opponentName }}
                                   </span>
-                                  <img :src="getCardImagePath(opponentPlayedCard)"
+                                  <img :src="getCardImagePath(opponentPlayedCard.card)"
                                        class="h-36 md:h-44 w-auto object-contain rounded-lg shadow-2xl border border-black/10 transform rotate-6" />
                                </div>
                              </Transition>
@@ -115,7 +115,7 @@
                                   <span class="absolute -bottom-2 left-1/2 -translate-x-1/2 translate-y-full text-[10px] font-bold bg-green-600 text-white px-2 py-0.5 rounded shadow-sm z-20">
                                     TU
                                   </span>
-                                  <img :src="getCardImagePath(myPlayedCard)"
+                                  <img :src="getCardImagePath(myPlayedCard.card)"
                                        class="h-36 md:h-44 w-auto object-contain rounded-lg shadow-2xl border border-black/10 transform -rotate-3" />
                                </div>
                              </Transition>
@@ -148,8 +148,8 @@
                          <img :src="getCardImagePath(safeGame.trumpCard)" class="w-20 h-auto rounded-lg shadow-md brightness-90 border-2 border-white" />
                       </div>
                       
-                      <div v-if="safeGame.deck.length > 0" class="relative z-10 w-full h-full bg-blue-900 border-2 border-white rounded-lg shadow-xl flex items-center justify-center">
-                         <div class="w-full h-full opacity-40 bg-[url('/pattern.png')] bg-repeat bg-[length:12px_12px] rounded-md"></div>
+                      <div v-if="safeGame.deck.length > 0" class="relative z-10 w-full h-full rounded-lg shadow-xl flex items-center justify-center">
+                         <img :src="'/cards/semFace.png'" class="w-full h-full object-cover rounded-lg border-2 border-white" />
                          <div class="absolute inset-0 flex items-center justify-center">
                             <span class="bg-slate-900 text-white text-lg font-bold w-8 h-8 rounded-full flex items-center justify-center shadow-lg border border-white/20">
                                {{ safeGame.deck.length }}
@@ -203,100 +203,112 @@ const amIPlayer1 = computed(() => game.value?.player1_user_id === myID.value)
 
 // Nomes e Pontos
 const opponentName = computed(() => {
-    if (!game.value) return 'Oponente'
-    if (amIPlayer1.value) {
-        return game.value.player2?.nickname || 'A aguardar...'
-    } else {
-        return game.value.player1?.nickname || 'Criador da Sala'
-    }
+  if (!game.value) return 'Oponente'
+  if (amIPlayer1.value) {
+    return game.value.player2?.nickname || 'A aguardar...'
+  } else {
+    return game.value.player1?.nickname || 'Criador da Sala'
+  }
 })
 
-const myScore = computed(() => amIPlayer1.value ? (game.value.player1_points || 0) : (game.value.player2_points || 0))
-const opponentScore = computed(() => amIPlayer1.value ? (game.value.player2_points || 0) : (game.value.player1_points || 0))
+const myScore = computed(() =>
+  amIPlayer1.value ? game.value.player1_points || 0 : game.value.player2_points || 0,
+)
+const opponentScore = computed(() =>
+  amIPlayer1.value ? game.value.player2_points || 0 : game.value.player1_points || 0,
+)
 
 // --- MOCK DATA / SAFE GAME ---
-// Isto é o que impede o erro "table is undefined"
 const safeGame = computed(() => {
-    const g = game.value || {}
-    return {
-        trumpSuit: g.trumpSuit || 'Copas',
-        trumpCard: g.trumpCard || { rank: 'A', suit: 'Copas' },
-        deck: g.deck || new Array(30).fill(null), // Baralho falso para não rebentar
-        table: g.table || [] // Garante que table é sempre um array
-    }
+  const g = game.value || {}
+  return {
+    trumpSuit: g.trumpSuit || 'Copas',
+    trumpCard: g.trumpCard || { rank: 'A', suit: 'Copas' },
+    deck: g.deck || new Array(30).fill(null),
+    table: g.table || [],
+  }
 })
 
-// Mãos (Mock ou Reais)
+// Mãos
 const myHand = computed(() => {
-    if (!game.value) return []
-    // Verifica se as mãos existem, senão devolve vazio
-    const p1Hand = game.value.player1Hand || []
-    const p2Hand = game.value.player2Hand || []
-    
-    return amIPlayer1.value ? p1Hand : p2Hand
+  if (!game.value) return []
+  const p1Hand = game.value.player1Hand || []
+  const p2Hand = game.value.player2Hand || []
+
+  return amIPlayer1.value ? p1Hand : p2Hand
 })
 
 const enemyHandCount = computed(() => {
-     if (!game.value) return 0
-     // Verifica se as mãos existem antes de ver o length
-     const p1Hand = game.value.player1Hand || []
-     const p2Hand = game.value.player2Hand || []
-     
-     return amIPlayer1.value ? p2Hand.length : p1Hand.length
+  if (!game.value) return 0
+  const p1Hand = game.value.player1Hand || []
+  const p2Hand = game.value.player2Hand || []
+
+  return amIPlayer1.value ? p2Hand.length : p1Hand.length
 })
 
 // Mesa
-const myPlayedCard = computed(() => safeGame.value.table.find(c => c.playedBy === myID.value))
-const opponentPlayedCard = computed(() => safeGame.value.table.find(c => c.playedBy !== myID.value))
+const myPlayedCard = computed(() => safeGame.value.table.find((c) => c.playedBy === myID.value))
+const opponentPlayedCard = computed(() =>
+  safeGame.value.table.find((c) => c.playedBy !== myID.value),
+)
 
 // Lógica de Turno
 const isMyTurn = computed(() => game.value?.currentTurn === myID.value)
 
 // --- AÇÕES ---
 const playCard = (card) => {
-    if (!isMyTurn.value) return 
-    // Só envia se tivermos ID válido
-    if (game.value?.id) {
-        socketStore.playCard(game.value.id, card)
-    }
+  if (!isMyTurn.value) return
+  if (game.value?.id) {
+    socketStore.playCard(game.value.id, card)
+  }
 }
 
 // --- HELPERS VISUAIS ---
 const getSuitIcon = (suit) => {
-    const icons = { 'Copas': '♥', 'Ouros': '♦', 'Espadas': '♠', 'Paus': '♣' }
-    return icons[suit] || '?'
+  const icons = { Copas: '♥', Ouros: '♦', Espadas: '♠', Paus: '♣' }
+  return icons[suit] || '?'
 }
 
 const isRedSuit = (suit) => {
-    return suit === 'Copas' || suit === 'Ouros'
+  return suit === 'Copas' || suit === 'Ouros'
 }
 
 const getCardImagePath = (card) => {
-    if (!card) return '/cards/back.png'
-    const suitMap = { 'Copas': 'c', 'Ouros': 'o', 'Espadas': 'e', 'Paus': 'p' }
-    const rankMap = { 'A': '1', '2': '2', '3': '3', '4': '4', '5': '5', '6': '6', '7': '7', 'Q': '12', 'J': '11', 'K': '13' }
-    if (!suitMap[card.suit] || !rankMap[card.rank]) return '/cards/back.png'
-    return `/cards/${suitMap[card.suit]}${rankMap[card.rank]}.png`
+  if (!card) return '/cards/semFace.png'
+  const suitMap = { Copas: 'c', Ouros: 'o', Espadas: 'e', Paus: 'p' }
+  const rankMap = {
+    A: '1',
+    2: '2',
+    3: '3',
+    4: '4',
+    5: '5',
+    6: '6',
+    7: '7',
+    Q: '12',
+    J: '11',
+    K: '13',
+  }
+  if (!suitMap[card.suit] || !rankMap[card.rank]) return '/cards/semFace.png'
+  return `/cards/${suitMap[card.suit]}${rankMap[card.rank]}.png`
 }
 
 // Buscar detalhes à API ao entrar (Nomes, etc)
 const fetchGameDetails = async () => {
-    if (!game.value?.id) return
-    try {
-        const response = await apiStore.get(`games/${game.value.id}`)
-        // Atualiza estado local mantendo dados do socket
-        gameStore.activeMultiplayerGame = { ...gameStore.activeMultiplayerGame, ...response.data.data }
-    } catch (e) {
-        console.error('Erro ao carregar detalhes do jogo:', e)
-    }
+  if (!game.value?.id) return
+  try {
+    const response = await apiStore.get(`games/${game.value.id}`)
+    gameStore.activeMultiplayerGame = { ...gameStore.activeMultiplayerGame, ...response.data.data }
+  } catch (e) {
+    console.error('Erro ao carregar detalhes do jogo:', e)
+  }
 }
 
 onMounted(() => {
-    if (!gameStore.activeMultiplayerGame) {
-        router.push('/lobby')
-        return
-    }
-    fetchGameDetails()
+  if (!gameStore.activeMultiplayerGame) {
+    router.push('/lobby')
+    return
+  }
+  fetchGameDetails()
 })
 </script>
 
@@ -313,7 +325,13 @@ onMounted(() => {
 }
 
 @keyframes pop-in {
-  0% { opacity: 0; transform: scale(0.5) translateY(20px); }
-  100% { opacity: 1; transform: scale(1) translateY(0); }
+  0% {
+    opacity: 0;
+    transform: scale(0.5) translateY(20px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
 </style>

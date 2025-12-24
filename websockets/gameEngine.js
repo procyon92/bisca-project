@@ -1,30 +1,28 @@
 // websockets/gameEngine.js
 
-// Estado dos jogos em memória
 const games = new Map();
 
 const SUITS = ['Copas', 'Ouros', 'Espadas', 'Paus'];
-// Ranks da Bisca: A=11, 7=10, K=4, J=3, Q=2, Resto=0
-const RANKS = ['A', '7', 'K', 'J', 'Q', '6', '5', '4', '3', '2'];
-const VALUES = { 'A': 11, '7': 10, 'K': 4, 'J': 3, 'Q': 2, '6': 0, '5': 0, '4': 0, '3': 0, '2': 0 };
+const RANKS_POWER = ['2', '3', '4', '5', '6', 'Q', 'J', 'K', '7', 'A']; 
+const POINTS = { 'A': 11, '7': 10, 'K': 4, 'J': 3, 'Q': 2 };
 
-// Cria um baralho novo de 40 cartas
+// --- FUNÇÕES AUXILIARES ---
+
 const createDeck = () => {
     let deck = [];
     for (let suit of SUITS) {
-        for (let rank of RANKS) {
+        for (let rank of RANKS_POWER) {
             deck.push({
                 rank: rank,
                 suit: suit,
-                value: VALUES[rank],
-                id: `${rank}-${suit}` // ID único para o v-for do Vue
+                value: POINTS[rank] || 0,
+                id: `${rank}-${suit}`
             });
         }
     }
     return deck;
 };
 
-// Algoritmo de Shuffle (Fisher-Yates)
 const shuffleDeck = (deck) => {
     for (let i = deck.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -33,17 +31,28 @@ const shuffleDeck = (deck) => {
     return deck;
 };
 
+const resolveRound = (card1, card2, trumpSuit) => {
+    const power1 = RANKS_POWER.indexOf(card1.rank);
+    const power2 = RANKS_POWER.indexOf(card2.rank);
+
+    if (card2.suit === trumpSuit && card1.suit !== trumpSuit) return 2;
+    if (card1.suit === trumpSuit && card2.suit !== trumpSuit) return 1;
+    if (card1.suit === card2.suit) {
+        return power2 > power1 ? 2 : 1;
+    }
+    return 1;
+};
+
+// --- API DO MOTOR ---
+
 export const initGame = (gameId, player1Id, player2Id) => {
     const deck = shuffleDeck(createDeck());
 
-    // 1. Dar 3 cartas a cada um
+    // Distribuir 3 cartas
     const player1Hand = deck.splice(0, 3);
     const player2Hand = deck.splice(0, 3);
 
-    // 2. Definir Trunfo (a próxima carta do baralho)
-    // Na bisca, a carta de trunfo vai para o fundo do baralho, mas fica visível
     const trumpCard = deck[0]; 
-    // Movemos a carta de trunfo para a última posição do array (fundo do baralho)
     deck.push(deck.shift()); 
 
     const gameState = {
@@ -59,20 +68,70 @@ export const initGame = (gameId, player1Id, player2Id) => {
         player1Hand: player1Hand,
         player2Hand: player2Hand,
         
-        table: [], // Cartas jogadas na mesa
+        table: [],
+        lastRound: null,
         
-        player1Score: 0,
-        player2Score: 0,
+        // CORREÇÃO: Usar '_points' para bater certo com a BD e Frontend
+        player1_points: 0,
+        player2_points: 0,
         
-        currentTurn: player1Id, // O Player 1 começa (podes mudar para random)
+        currentTurn: player1Id, 
     };
 
-    // Guardar em memória
     games.set(gameId, gameState);
-    
     return gameState;
 };
 
 export const getGame = (gameId) => games.get(gameId);
-
 export const removeGame = (gameId) => games.delete(gameId);
+
+// Lógica de JOGAR A CARTA
+export const handlePlayCard = (gameId, userId, card) => {
+    const game = games.get(gameId);
+    if (!game) return { error: 'Jogo não encontrado' };
+    
+    if (Number(game.currentTurn) !== Number(userId)) return { error: 'Não é a tua vez!' };
+
+    const isP1 = (Number(userId) === Number(game.player1_user_id));
+    const hand = isP1 ? game.player1Hand : game.player2Hand;
+    
+    const cardIndex = hand.findIndex(c => c.rank === card.rank && c.suit === card.suit);
+    if (cardIndex === -1) return { error: 'Não tens essa carta na mão!' };
+
+    const [playedCard] = hand.splice(cardIndex, 1);
+    game.table.push({ playedBy: userId, card: playedCard });
+
+    if (game.table.length === 1) {
+        game.currentTurn = isP1 ? game.player2_user_id : game.player1_user_id;
+    } else {
+        const firstPlay = game.table[0]; 
+        const secondPlay = game.table[1];
+
+        const winnerRelative = resolveRound(firstPlay.card, secondPlay.card, game.trumpSuit);
+        
+        let winnerId;
+        if (winnerRelative === 1) winnerId = firstPlay.playedBy;
+        else winnerId = secondPlay.playedBy;
+
+        const points = (firstPlay.card.value || 0) + (secondPlay.card.value || 0);
+        
+        // CORREÇÃO: Atualizar os campos certos
+        if (Number(winnerId) === Number(game.player1_user_id)) game.player1_points += points;
+        else game.player2_points += points;
+
+        game.currentTurn = winnerId;
+        
+        if (game.deck.length > 0) {
+            const winnerHand = (Number(winnerId) === Number(game.player1_user_id)) ? game.player1Hand : game.player2Hand;
+            const loserHand = (Number(winnerId) === Number(game.player1_user_id)) ? game.player2Hand : game.player1Hand;
+
+            if (game.deck.length > 0) winnerHand.push(game.deck.shift());
+            if (game.deck.length > 0) loserHand.push(game.deck.shift());
+        }
+
+        game.lastRound = [...game.table];
+        game.table = [];
+    }
+
+    return game;
+};
