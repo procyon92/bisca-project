@@ -1,16 +1,22 @@
 {
-  "name": "websockets",
+  "name": "bisca-socket-server",
   "version": "1.0.0",
-  "main": "index.js",
+  "description": "Servidor WebSocket para o jogo da Bisca",
+  "main": "server.js",
   "type": "module",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "node index.js" 
+    "start": "node server.js",
+    "dev": "node --watch server.js"
   },
-  "keywords": [],
+  "keywords": [
+    "bisca",
+    "websocket",
+    "socket.io",
+    "vue"
+  ],
   "author": "",
   "license": "ISC",
-  "description": "",
   "dependencies": {
     "socket.io": "^4.8.1"
   }
