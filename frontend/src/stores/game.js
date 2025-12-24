@@ -1,384 +1,159 @@
 import { defineStore } from 'pinia'
-import { ref, computed, watch } from 'vue'
-
-// --- CONSTANTES E REGRAS ---
-
-const SUITS = ['Copas', 'Ouros', 'Paus', 'Espadas']
-const RANKS = ['A', '7', 'K', 'J', 'Q', '6', '5', '4', '3', '2']
-
-// Pontos (Total = 120)
-const CARD_POINTS = {
-  A: 11,
-  7: 10,
-  K: 4,
-  J: 3,
-  Q: 2,
-  6: 0,
-  5: 0,
-  4: 0,
-  3: 0,
-  2: 0,
-}
-
-// Força para ganhar a vaza (A > 7 > K > J > Q > Resto)
-const CARD_HIERARCHY = {
-  A: 10,
-  7: 9,
-  K: 8,
-  J: 7,
-  Q: 6,
-  6: 5,
-  5: 4,
-  4: 3,
-  3: 2,
-  2: 1,
-}
-
-// --- FUNÇÕES AUXILIARES (LÓGICA PURA) ---
-
-const shuffleDeck = (array) => {
-  for (let i = array.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[array[i], array[j]] = [array[j], array[i]]
-  }
-  return array
-}
-
-const calculateScore = (pile) => pile.reduce((total, card) => total + card.points, 0)
-
-// Determina o vencedor de uma vaza de 2 cartas [cite: 462-464]
-const determineTrickWinner = (c1, c2, trumpSuit) => {
-  const isTrump1 = c1.suit === trumpSuit
-  const isTrump2 = c2.suit === trumpSuit
-
-  // 1. Um deles é trunfo?
-  if (isTrump1 && !isTrump2) return c1.playedBy
-  if (!isTrump1 && isTrump2) return c2.playedBy
-
-  // 2. São do mesmo naipe?
-  if (c1.suit === c2.suit) {
-    const rank1 = CARD_HIERARCHY[c1.rank]
-    const rank2 = CARD_HIERARCHY[c2.rank]
-    return rank1 > rank2 ? c1.playedBy : c2.playedBy
-  }
-
-  // 3. Naipes diferentes e nenhum é trunfo -> ganha quem jogou primeiro (c1)
-  return c1.playedBy
-}
-
-// --- STORE PINIA ---
+import { ref, computed } from 'vue'
+import { useAuthStore } from './auth'
 
 export const useGameStore = defineStore('game', () => {
-  // --- STATE: CONFIGURAÇÃO ---
-  const variants = [
-    { value: '3', label: 'Bisca de 3', description: '3 cartas na mão' },
-    { value: '9', label: 'Bisca de 9', description: '9 cartas na mão' },
-  ]
-  const selectedVariant = ref(localStorage.getItem('bisca_variant') || '9')
+  const authStore = useAuthStore()
 
-  // --- STATE: JOGO ---
-  const deck = ref([])
-  const playerHand = ref([])
-  const botHand = ref([])
-  const table = ref([])
+  // --- STATE ---
 
-  const trumpSuit = ref(null)
-  const trumpCard = ref(null)
+  // List of games available in the Lobby
+  const multiplayerGames = ref([])
 
-  const playerPile = ref([])
-  const botPile = ref([])
+  // The current active game object (Synced with Server via Socket)
+  const activeMultiplayerGame = ref(null)
 
-  const currentTurn = ref('player')
-  const gameMessage = ref('')
-  const lastTrickWinner = ref(null)
-
-  // Resultado estruturado do jogo (null enquanto joga)
+  // Stores final results to show in the "Game Over" modal
   const gameResult = ref(null)
 
-  // --- COMPUTEDS ---
-  const playerScore = computed(() => calculateScore(playerPile.value))
-  const botScore = computed(() => calculateScore(botPile.value))
-  const isFinalPhase = computed(() => deck.value.length === 0)
+  // Stores a proposal from the opponent to raise the stake (Match Mode)
+  // Format: { proposedBy: userId, amount: number }
+  const incomingStakeProposal = ref(null)
 
-  // --- WATCHERS ---
-  watch(selectedVariant, (newVal) => {
-    localStorage.setItem('bisca_variant', newVal)
+  // --- GETTERS (Helpers to map Server Data -> UI) ---
+
+  // 1. Identity Helpers
+  const isPlayer1 = computed(() => {
+    if (!activeMultiplayerGame.value || !authStore.user) return false
+    // Ensure we compare numbers or strings consistently
+    return Number(activeMultiplayerGame.value.player1_user_id) === Number(authStore.user.id)
   })
 
-  // --- MULTIPLAYER STATE ---
-  const multiplayerGames = ref([]) // Lista de jogos disponíveis no lobby
-  const activeMultiplayerGame = ref(null) // O jogo onde estou agora
+  // 2. Hand & Table Helpers
+  const myHand = computed(() => {
+    if (!activeMultiplayerGame.value) return []
+    return isPlayer1.value ? activeMultiplayerGame.value.player1Hand : activeMultiplayerGame.value.player2Hand
+  })
 
-  // Ação para atualizar a lista (chamada pelo socket)
-  const setMultiplayerGames = (games) => {
-    multiplayerGames.value = games
-  }
+  const opponentHandCount = computed(() => {
+    if (!activeMultiplayerGame.value) return 0
+    const hand = isPlayer1.value ? activeMultiplayerGame.value.player2Hand : activeMultiplayerGame.value.player1Hand
+    // In MP, server might send empty array, but usually sends array of hidden objects or just count
+    return hand ? hand.length : 0
+  })
 
-  // --- REGRAS E VALIDAÇÃO ---
+  const tableCards = computed(() => activeMultiplayerGame.value?.table || [])
 
-  const canPlayCard = (card, hand, isBot = false) => {
-    // Se ainda há baralho ou se é o primeiro a jogar na vaza (mesa vazia)
-    if (!isFinalPhase.value) return true
-    if (table.value.length === 0) return true
+  // 3. Game State Helpers
+  const isMyTurn = computed(() => {
+    return Number(activeMultiplayerGame.value?.turnPlayerId) === Number(authStore.user?.id)
+  })
 
-    const leadCard = table.value[0]
-    const hasSuit = hand.some((c) => c.suit === leadCard.suit)
+  const turnDeadline = computed(() => activeMultiplayerGame.value?.turnDeadline || null)
 
-    // Regra de Assistir: Se tem o naipe da carta de saída, OBRIGATÓRIO jogar esse naipe
-    if (hasSuit && card.suit !== leadCard.suit) {
-      if (!isBot) gameMessage.value = `Tens de assistir a ${leadCard.suit}!`
-      return false
-    }
-    return true
-  }
+  const trumpCard = computed(() => activeMultiplayerGame.value?.trumpCard || null)
 
-  // --- LÓGICA DO BOT  ---
+  const trumpSuit = computed(() => activeMultiplayerGame.value?.trumpSuit || '')
 
-  const getBotCard = () => {
-    const validCards = botHand.value.filter((c) => canPlayCard(c, botHand.value, true))
+  const deckCount = computed(() => activeMultiplayerGame.value?.deck?.length || 0)
 
-    // CENÁRIO 1: Bot joga primeiro (Abertura)
-    if (table.value.length === 0) {
-      // Joga a carta mais fraca que não seja trunfo
-      return validCards.sort((a, b) => {
-        const aTrump = a.suit === trumpSuit.value
-        const bTrump = b.suit === trumpSuit.value
-        if (aTrump && !bTrump) return 1 // Trunfo vai para o fim da lista
-        if (!aTrump && bTrump) return -1
-        // Ordena por hierarquia (mais fraca primeiro: 2, 3, 4...)
-        return CARD_HIERARCHY[a.rank] - CARD_HIERARCHY[b.rank]
-      })[0]
-    }
+  // 4. Scoring Helpers
+  const myScore = computed(() => {
+    if (!activeMultiplayerGame.value) return 0
+    return isPlayer1.value ? activeMultiplayerGame.value.player1_points : activeMultiplayerGame.value.player2_points
+  })
 
-    // CENÁRIO 2: Bot joga em segundo (Resposta)
-    const enemyCard = table.value[0]
+  const opponentScore = computed(() => {
+    if (!activeMultiplayerGame.value) return 0
+    return isPlayer1.value ? activeMultiplayerGame.value.player2_points : activeMultiplayerGame.value.player1_points
+  })
 
-    // Tenta encontrar cartas que ganham a vaza
-    const winningCards = validCards.filter((c) => {
-      if (c.suit === trumpSuit.value && enemyCard.suit !== trumpSuit.value) return true
-      if (c.suit === enemyCard.suit && CARD_HIERARCHY[c.rank] > CARD_HIERARCHY[enemyCard.rank])
-        return true
-      return false
-    })
+  // 5. Match (Partida) Helpers
+  const isMatch = computed(() => !!activeMultiplayerGame.value?.match_id)
 
-    // Se pode ganhar, joga a carta mais baixa que garante a vitória
-    if (winningCards.length > 0) {
-      return winningCards.sort((a, b) => CARD_HIERARCHY[a.rank] - CARD_HIERARCHY[b.rank])[0]
-    }
+  const currentStake = computed(() => activeMultiplayerGame.value?.stake || 0) // Default stake is usually 1 or 10
 
-    // Se vai perder, descarta a carta de menor valor ("lowest-value")
-    return validCards.sort((a, b) => {
-      // 1. Critério principal: Pontos (não dar pontos ao adversário)
-      if (a.points !== b.points) return a.points - b.points
-      // 2. Critério desempate: Hierarquia (jogar um 2 em vez de um 6)
-      return CARD_HIERARCHY[a.rank] - CARD_HIERARCHY[b.rank]
-    })[0]
-  }
+  const myMarks = computed(() => {
+    if (!isMatch.value) return 0
+    return isPlayer1.value ? activeMultiplayerGame.value.player1_marks : activeMultiplayerGame.value.player2_marks
+  })
 
-  // --- CÁLCULO DE FIM DE JOGO (MARCAS) ---
+  const opponentMarks = computed(() => {
+    if (!isMatch.value) return 0
+    return isPlayer1.value ? activeMultiplayerGame.value.player2_marks : activeMultiplayerGame.value.player1_marks
+  })
 
-  const processEndGame = () => {
-    currentTurn.value = 'finished'
+  // --- ACTIONS ---
 
-    const pScore = playerScore.value
-    const bScore = botScore.value
+  // Handle Game Over Logic
+  const handleGameEnd = (resultData) => {
+    // resultData format expected: { winnerId, p1Points, p2Points, reason, isDraw }
 
-    let winner = null
-    let marks = 0
-    let type = 'Empate'
+    const isWinner = Number(resultData.winnerId) === Number(authStore.user?.id)
+    const myPoints = isPlayer1.value ? resultData.p1Points : resultData.p2Points
+    const opPoints = isPlayer1.value ? resultData.p2Points : resultData.p1Points
 
-    if (pScore !== bScore) {
-      winner = pScore > bScore ? 'player' : 'bot'
-      const winningScore = pScore > bScore ? pScore : bScore
+    // Determine Victory Type (Visual flair)
+    let type = 'Jogo Terminado'
+    let earnedMarks = 0
 
-      // Regras de Pontuação de Partida
-      if (winningScore === 120) {
-        marks = 4
-        type = 'BANDEIRA (120!)'
-      } else if (winningScore > 90) {
-        marks = 2
-        type = 'CAPOTE'
-      } else {
-        marks = 1
+    if (myPoints === 120) {
+        type = 'BANDEIRA (120)'
+        earnedMarks = 4
+    } else if (myPoints > 90) {
+        type = 'CAPOTE (>90)'
+        earnedMarks = 2
+    } else if (isWinner) {
         type = 'Vitória Simples'
-      }
+        earnedMarks = 1
+    } else if (resultData.isDraw) {
+        type = 'Empate'
     }
 
-    gameResult.value = { winner, marks, type, pScore, bScore }
-
-    // Mensagem para a UI
-    if (!winner) {
-      gameMessage.value = `Empate! (${pScore} - ${bScore})`
-    } else {
-      const winText = winner === 'player' ? 'Ganhaste' : 'Perdeste'
-      gameMessage.value = `${winText}! ${type} - ${marks} ${marks === 1 ? 'marca' : 'marcas'}.`
-    }
-  }
-
-  // --- AÇÕES DO JOGO ---
-
-  const setupGame = () => {
-    let initialDeck = []
-    let id = 0
-    for (const suit of SUITS) {
-      for (const rank of RANKS) {
-        initialDeck.push({ id: id++, suit, rank, points: CARD_POINTS[rank] })
-      }
-    }
-
-    deck.value = shuffleDeck(initialDeck)
-
-    // Reset total
-    playerPile.value = []
-    botPile.value = []
-    table.value = []
-    gameMessage.value = ''
-    lastTrickWinner.value = null
-    gameResult.value = null // Limpar resultado anterior
-
-    // Definir quem começa (Random Dealer rule)
-    const isPlayerDealer = Math.random() < 0.5
-    currentTurn.value = isPlayerDealer ? 'bot' : 'player'
-
-    // Trunfo
-    const trunfo = deck.value.pop()
-    trumpSuit.value = trunfo.suit
-    trumpCard.value = trunfo
-    deck.value.unshift(trunfo)
-
-    // Distribuir
-    const numCards = parseInt(selectedVariant.value)
-    playerHand.value = deck.value.splice(deck.value.length - numCards, numCards)
-    botHand.value = deck.value.splice(deck.value.length - numCards, numCards)
-
-    // Se o bot começa, agendar jogada inicial
-    if (currentTurn.value === 'bot') {
-      setTimeout(() => botPlay(), 1000)
+    gameResult.value = {
+      isWinner,
+      isDraw: !!resultData.isDraw,
+      winnerId: resultData.winnerId,
+      myPoints,
+      opPoints,
+      type,
+      earnedMarks, // Helps show "You earned X marks" in the modal
+      reason: resultData.reason // e.g., "Deck empty" or "Player disconnected"
     }
   }
 
-  const drawCards = (winner) => {
-    if (deck.value.length === 0) return
-
-    const card1 = deck.value.pop()
-    if (winner === 'player') playerHand.value.push(card1)
-    else botHand.value.push(card1)
-
-    if (deck.value.length > 0) {
-      const card2 = deck.value.pop()
-      if (winner === 'player') botHand.value.push(card2)
-      else playerHand.value.push(card2)
-    }
-  }
-
-  const finalizeTrick = (winner) => {
-    // Atribuir cartas
-    if (winner === 'player') playerPile.value.push(...table.value)
-    else botPile.value.push(...table.value)
-
-    table.value = []
-    lastTrickWinner.value = null
-    gameMessage.value = ''
-
-    // Verificar Fim de Jogo (Mãos vazias E baralho vazio)
-    if (playerHand.value.length === 0 && deck.value.length === 0) {
-      processEndGame()
-      return
-    }
-
-    drawCards(winner)
-    currentTurn.value = winner
-
-    if (winner === 'bot') {
-      setTimeout(() => botPlay(), 1500)
-    }
-  }
-
-  const resolveTrick = () => {
-    if (table.value.length < 2) return
-
-    const c1 = table.value[0]
-    const c2 = table.value[1]
-
-    const winner = determineTrickWinner(c1, c2, trumpSuit.value)
-
-    lastTrickWinner.value = winner
-    gameMessage.value = winner === 'player' ? 'Ganhaste a vaza!' : 'O Bot ganhou a vaza.'
-    currentTurn.value = 'resolving'
-
-    setTimeout(() => {
-      finalizeTrick(winner)
-    }, 2000)
-  }
-
-  const playCard = (card) => {
-    if (currentTurn.value !== 'player') return
-    if (!canPlayCard(card, playerHand.value)) return
-
-    gameMessage.value = ''
-
-    const index = playerHand.value.findIndex((c) => c.id === card.id)
-    if (index !== -1) {
-      playerHand.value.splice(index, 1)
-      table.value.push({ ...card, playedBy: 'player' })
-
-      if (table.value.length === 2) {
-        currentTurn.value = 'resolving'
-        setTimeout(() => resolveTrick(), 1000)
-      } else {
-        currentTurn.value = 'bot'
-        setTimeout(() => botPlay(), 1000)
-      }
-    }
-  }
-
-  const botPlay = () => {
-    if (currentTurn.value !== 'bot' && currentTurn.value !== 'resolving') return
-    if (botHand.value.length === 0) return
-
-    const cardToPlay = getBotCard()
-
-    const index = botHand.value.findIndex((c) => c.id === cardToPlay.id)
-    botHand.value.splice(index, 1)
-    table.value.push({ ...cardToPlay, playedBy: 'bot' })
-
-    if (table.value.length === 2) {
-      currentTurn.value = 'resolving'
-      setTimeout(() => resolveTrick(), 1000)
-    } else {
-      currentTurn.value = 'player'
-    }
+  const resetState = () => {
+    activeMultiplayerGame.value = null
+    gameResult.value = null
+    incomingStakeProposal.value = null
   }
 
   return {
     // State
-    variants,
-    selectedVariant,
-    deck,
-    playerHand,
-    botHand,
-    table,
-    trumpSuit,
-    trumpCard,
-    playerPile,
-    botPile,
-    currentTurn,
-    gameMessage,
-    lastTrickWinner,
-    gameResult, // Novo state exportado
+    multiplayerGames,
+    activeMultiplayerGame,
+    gameResult,
+    incomingStakeProposal,
 
     // Getters
-    playerScore,
-    botScore,
-    isFinalPhase,
-
-    // Multiplayer State
-    multiplayerGames, 
-    activeMultiplayerGame, 
-    setMultiplayerGames,
+    isPlayer1,
+    myHand,
+    opponentHandCount,
+    tableCards,
+    isMyTurn,
+    turnDeadline,
+    trumpCard,
+    trumpSuit,
+    deckCount,
+    myScore,
+    opponentScore,
+    isMatch,
+    currentStake,
+    myMarks,
+    opponentMarks,
 
     // Actions
-    setupGame,
-    playCard,
+    handleGameEnd,
+    resetState
   }
 })

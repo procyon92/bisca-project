@@ -28,7 +28,7 @@ const handleBotTurn = (io, gameId) => {
   if (isBotTurn) {
     // Delay de 1.5s para simular "pensamento" e permitir que o humano veja a jogada anterior
     setTimeout(() => {
-      const botCard = getBotMove(game); // Calcula a melhor jogada [cite: 97]
+      const botCard = getBotMove(game); // Calcula a melhor jogada
       
       // Executa a jogada do Bot (usa o ID do bot)
       const result = playCard(game.id, game.player2.id, botCard);
@@ -52,7 +52,7 @@ const checkTrickResolution = (io, game) => {
   if (game.table.length === 2) {
     // Vaza completa: aguarda 2s para os jogadores verem quem ganhou
     setTimeout(() => {
-      const updatedGame = resolveTrick(game.id); // Resolve pontos e vencedor [cite: 27]
+      const updatedGame = resolveTrick(game.id); // Resolve pontos e vencedor
       
       if (updatedGame) {
         io.to(`game-${updatedGame.id}`).emit("game-update", updatedGame);
@@ -92,7 +92,7 @@ export const handleGameEvents = (io, socket) => {
     
     socket.join(`game-${game.id}`);
 
-    // Se for Single Player, adiciona o Bot imediatamente [cite: 93]
+    // Se for Single Player, adiciona o Bot imediatamente
     if (mode === 'single') {
       const botUser = { id: `bot-${Date.now()}`, name: "Bot", isBot: true };
       joinGame(game.id, botUser);
@@ -126,7 +126,7 @@ export const handleGameEvents = (io, socket) => {
       // Notifica jogadores que o jogo começou
       io.to(`game-${game.id}`).emit("game-start", game);
       
-      // Nota: O timer de 20s [cite: 100] é iniciado automaticamente pelo 'joinGame' no engine.js
+      // Nota: O timer de 20s é iniciado automaticamente pelo 'joinGame' no engine.js
     }
   });
 

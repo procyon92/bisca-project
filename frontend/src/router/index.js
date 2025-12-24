@@ -1,131 +1,77 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
-// Importa os componentes das páginas
-import HomePage from '@/pages/home/HomePage.vue'
-import LoginPage from '@/pages/login/LoginPage.vue'
-import AboutPage from '@/pages/about/AboutPage.vue'
-import SingleplayerGamePage from '@/pages/game/SinglePlayerGamePage.vue'
-import Register from '@/pages/register/Register.vue'
-import Profile from '@/pages/profile/Profile.vue'
-import MultiplayerLobbyPage from '@/pages/game/MultiplayerLobbyPage.vue'
-import MultiplayerGamePage from '@/pages/game/MultiplayerGamePage.vue'
-import Store from '@/pages/store/Store.vue'
-import WalletHistory from '@/pages/history/WalletHistory.vue'
-import GlobalWalletHistory from '@/pages/history/GlobalWalletHistory.vue'
-import GameHistory from '@/pages/history/GameHistory.vue'
-import GlobalGameHistory from '@/pages/history/GlobalGameHistory.vue'
-import GlobalLeaderboard from '@/pages/leaderboard/GlobalLeaderboard.vue'
+// Layout (Agora só usamos um principal)
+import AppLayout from '@/layouts/AppLayout.vue'
+
+// Vistas
+import HomeView from '@/views/HomeView.vue'
+import LoginView from '@/views/LoginView.vue'
+import RegisterView from '@/views/RegisterView.vue'
+import LobbyView from '@/views/LobbyView.vue'
+import GameView from '@/views/GameView.vue'
+import ProfileView from '@/views/ProfileView.vue'
+import StoreView from '@/views/StoreView.vue'
+import LeaderboardView from '@/views/LeaderboardView.vue'
+import AdminView from '@/views/AdminView.vue'
+import GameHistory from '@/components/history/GameHistory.vue'
+import TransactionLog from '@/components/history/TransactionLog.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: '/',
-      name: 'home',
-      component: HomePage,
-      meta: { title: 'Bisca DAD' },
-    },
-    {
-      path: '/login',
-      name: 'login',
-      component: LoginPage,
-      meta: { title: 'Bisca DAD - Login' },
-    },
-    {
-      path: '/about-test',
-      name: 'about-test',
-      component: AboutPage,
-      meta: { title: 'Bisca DAD - Debug' },
-    },
-    {
-      path: '/game/singleplayer',
-      name: 'singleplayer',
-      component: SingleplayerGamePage,
-      meta: { title: 'Bisca DAD - Jogo Singleplayer' },
-    },
-    {
-      path: '/register',
-      name: 'register',
-      component: Register,
-      meta: { title: 'Registo' },
-    },
-    {
-      path: '/profile',
-      name: 'profile',
-      component: Profile,
-      meta: { title: 'O Meu Perfil', requiresAuth: true },
-    },
-    {
-      path: '/lobby',
-      name: 'lobby',
-      component: MultiplayerLobbyPage,
-      meta: { title: 'Lobby - Bisca DAD', requiresAuth: true },
-    },
+      component: AppLayout, // TUDO usa o AppLayout agora
+      children: [
+        // Rotas Públicas
+        { path: '', name: 'home', component: HomeView, meta: { title: 'Início' } },
+        { path: 'login', name: 'login', component: LoginView, meta: { title: 'Entrar' } },
+        { path: 'register', name: 'register', component: RegisterView, meta: { title: 'Registar' } },
+        { path: 'leaderboard', name: 'leaderboard', component: LeaderboardView, meta: { title: 'Top Jogadores' } },
 
-    // 🔥 CORREÇÃO: Redirecionar o caminho antigo para o novo
-    {
-      path: '/game/multiplayer',
-      redirect: '/game' 
-    },
+        // Rotas Protegidas (Lobby, Loja, Perfil)
+        { path: 'lobby', name: 'lobby', component: LobbyView, meta: { title: 'Lobby', requiresAuth: true } },
+        { path: 'store', name: 'store', component: StoreView, meta: { title: 'Loja', requiresAuth: true } },
+        { path: 'profile', name: 'profile', component: ProfileView, meta: { title: 'Perfil', requiresAuth: true } },
+        { path: 'history/games', name: 'history-games', component: GameHistory, meta: { title: 'Histórico', requiresAuth: true } },
+        { path: 'history/wallet', name: 'history-wallet', component: TransactionLog, meta: { title: 'Carteira', requiresAuth: true } },
 
-    // Rota Principal do Jogo
-    {
-      path: '/game',
-      name: 'game',
-      component: MultiplayerGamePage,
-      meta: { title: 'Jogo Online - Bisca DAD', requiresAuth: true },
-    },
+        // Rota de Jogo (Híbrida: Singleplayer=Público, Multiplayer=Auth)
+        { path: 'game', name: 'game', component: GameView, meta: { title: 'Mesa de Jogo' } },
 
-    {
-      path: '/store',
-      name: 'store',
-      component: Store,
-      meta: { title: 'Loja', requiresAuth: true },
+        // Admin
+        { path: 'admin', name: 'admin', component: AdminView, meta: { title: 'Admin', requiresAuth: true, requiresAdmin: true } },
+      ]
     },
-    {
-      path: '/GameHistory',
-      name: 'GameHistory',
-      component: GameHistory,
-      meta: { title: 'Histórico de Jogos', requiresAuth: true }
-    },
-    {
-      path: '/admin/GameHistory',
-      name: 'admin-GameHistory',
-      component: GlobalGameHistory,
-      meta: { title: 'Histórico Global (Admin)', requiresAuth: true }
-    },
-    {
-      path: '/WalletHistory',
-      name: 'WalletHistory',
-      component: WalletHistory,
-      meta: { title: 'Histórico de Moedas', requiresAuth: true },
-    },
-    {
-      path: '/admin/WalletHistory',
-      name: 'admin-WalletHistory',
-      component: GlobalWalletHistory,
-      meta: { title: 'Histórico Global Moedas', requiresAuth: true },
-    },
-    {
-      path: '/leaderboard',
-      name: 'leaderboard',
-      component: GlobalLeaderboard,
-      meta: { title: 'Top Jogadores', requiresAuth: true }
-    },
-  ],
+    // Redirecionamentos
+    { path: '/game/multiplayer', redirect: '/game' },
+  ]
 })
 
-// Guard Global para verificar Autenticação
-router.beforeEach((to, from, next) => {
-  document.title = to.meta.title || 'Bisca DAD'
+// Guards (Mantém-se igual)
+router.beforeEach(async (to, from, next) => {
+  document.title = to.meta.title ? `${to.meta.title} | Bisca DAD` : 'Bisca DAD'
   const authStore = useAuthStore()
 
-  if (to.meta.requiresAuth && !authStore.user) {
-    next({ name: 'login' })
-  } else {
-    next()
+  if (!authStore.user && localStorage.getItem('token')) {
+      await authStore.checkAuth()
   }
+
+  if (to.meta.requiresAuth && !authStore.user) {
+    return next({ name: 'login', query: { redirect: to.fullPath } })
+  }
+
+  if (to.meta.requiresAdmin && authStore.user?.type !== 'A') {
+    return next({ name: 'home' })
+  }
+
+  // Opcional: Impedir user logado de ir para Login (se quiseres)
+  // if ((to.name === 'login' || to.name === 'register') && authStore.user) {
+  //   return next({ name: 'home' })
+  // }
+
+  next()
 })
 
 export default router

@@ -1,47 +1,51 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import axios from 'axios'
-import { useSocketStore } from './socket'
+import socketService from '@/services/socket' // Importar o serviço, não uma store
 
 export const useAuthStore = defineStore('auth', () => {
+
+  const API_URL = 'http://localhost:8000/api'
+
   // --- ESTADO ---
-
-  // 🔥 CORREÇÃO 1: Tenta recuperar o USER do localStorage logo ao iniciar
+  // Tenta recuperar do localStorage ao iniciar
   const user = ref(localStorage.getItem('user') ? JSON.parse(localStorage.getItem('user')) : null)
-
-  // Tenta recuperar o TOKEN
-  const token = ref(localStorage.getItem('token'))
-
-  // Configurar header logo no arranque se o token existir
-  if (token.value) {
-    axios.defaults.headers.common['Authorization'] = `Bearer ${token.value}`
-  }
+  const token = ref(localStorage.getItem('token') || null)
 
   // --- GETTERS ---
   const isLoggedIn = computed(() => !!token.value)
-  const userName = computed(() => (user.value ? user.value.name : ''))
-  const userCoins = computed(() => (user.value ? user.value.coins_balance : 0)) // Getter útil para moedas
+  const isAdmin = computed(() => user.value?.type === 'A')
+  const userPhoto = computed(() => {
+    if (user.value?.photo_avatar_filename) {
+      return `http://localhost:8000/storage/photos/${user.value.photo_avatar_filename}`
+    }
+    return null
+  })
 
   // --- AÇÕES ---
 
-  // 1. Fazer Login
+  // 1. LOGIN
   async function login(credentials) {
     try {
-      const response = await axios.post('http://localhost:8000/api/login', credentials)
+      // Usamos axios direto aqui para evitar dependência circular com apiStore
+      const response = await axios.post(`${API_URL}/login`, credentials)
 
-      token.value = response.data.access_token
-      user.value = response.data.user
+      const accessToken = response.data.access_token
+      const userData = response.data.user
 
-      // 🔥 CORREÇÃO 2: Gravar TOKEN e USER no localStorage
-      localStorage.setItem('token', token.value)
-      localStorage.setItem('user', JSON.stringify(user.value))
+      // Atualizar Estado
+      token.value = accessToken
+      user.value = userData
 
-      // Configurar Axios
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token.value}`
+      // Persistir
+      localStorage.setItem('token', accessToken)
+      localStorage.setItem('user', JSON.stringify(userData))
 
-      // Fazer o join na socket
-      const socketStore = useSocketStore()
-      socketStore.emitJoin()
+      // Configurar Header Global do Axios para pedidos futuros
+      axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`
+
+      // Ligar Socket
+      socketService.init()
 
       return true
     } catch (error) {
@@ -50,57 +54,67 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // 2. Fazer Logout
+  // 2. LOGOUT
   async function logout() {
     try {
       if (token.value) {
-        await axios.post('http://localhost:8000/api/logout')
+        // Tentar avisar o servidor, mas limpar localmente mesmo que falhe
+        await axios.post(`${API_URL}/logout`, {}, {
+          headers: { Authorization: `Bearer ${token.value}` }
+        })
       }
     } catch (error) {
-      console.error('Erro ao fazer logout na API', error)
+      console.warn('Erro ao fazer logout na API (token pode já estar inválido)', error)
     } finally {
-      // 🔥 CORREÇÃO 3: Limpar tudo do localStorage
+      // Limpar tudo localmente
       token.value = null
       user.value = null
+
       localStorage.removeItem('token')
       localStorage.removeItem('user')
+
       delete axios.defaults.headers.common['Authorization']
 
-      // Desligar socket se necessário (opcional)
-      // const socketStore = useSocketStore()
-      // socketStore.socket.disconnect()
+      // Desligar Socket
+      socketService.disconnect()
     }
   }
 
-  // 3. Restaurar Sessão / Verificar Token
+  // 3. CHECK AUTH (Restaurar Sessão)
   async function checkAuth() {
-    if (token.value) {
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token.value}`
-      try {
-        const response = await axios.get('http://localhost:8000/api/users/me')
-        user.value = response.data.data || response.data
+    if (!token.value) return
 
-        // Atualizar o localStorage com dados frescos
-        localStorage.setItem('user', JSON.stringify(user.value))
+    try {
+      // Configurar header temporariamente para este pedido
+      const response = await axios.get(`${API_URL}/users/me`, {
+        headers: { Authorization: `Bearer ${token.value}` }
+      })
 
-        // Se já estiver logado, garante que está ligado ao socket
-        const socketStore = useSocketStore()
-        if (!socketStore.joined) {
-          socketStore.emitJoin()
-        }
-      } catch (error) {
-        // Se der erro (ex: 401 Unauthorized), faz logout
-        console.warn('Sessão expirada ou inválida')
-        logout()
+      // Atualizar dados com a versão fresca do servidor
+      user.value = response.data.data || response.data
+      localStorage.setItem('user', JSON.stringify(user.value))
+
+      // Garantir que o socket está ligado
+      socketService.init()
+
+    } catch (error) {
+      // Se der 401 (Unauthorized), o token expirou
+      if (error.response && error.response.status === 401) {
+        console.warn('Sessão expirada. A fazer logout...')
+        await logout()
+        // O router guard encarrega-se de redirecionar para o login
       }
     }
   }
 
-  // 4. Atualizar Dados do Utilizador (Moedas/Pontos) sem fazer login de novo
+  // 4. ATUALIZAR MOEDAS/DADOS (Sem login completo)
+  // Útil após compras ou fim de jogo
   async function refreshUser() {
     if (!token.value) return
     try {
-      const response = await axios.get('http://localhost:8000/api/users/me')
+      const response = await axios.get(`${API_URL}/users/me`, {
+         headers: { Authorization: `Bearer ${token.value}` }
+      })
       user.value = response.data.data || response.data
       localStorage.setItem('user', JSON.stringify(user.value))
     } catch (error) {
@@ -112,11 +126,11 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     token,
     isLoggedIn,
-    userName,
-    userCoins,
+    isAdmin,
+    userPhoto,
     login,
     logout,
     checkAuth,
-    refreshUser,
+    refreshUser
   }
 })
