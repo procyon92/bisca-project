@@ -1,6 +1,6 @@
 import { createServer } from "http";
 import { Server } from "socket.io";
-import { initGame, getGame, removeGame, handlePlayCard } from "./gameEngine.js";
+import { initGame, getGame, removeGame, handlePlayCard, handleResign } from "./gameEngine.js";
 
 const httpServer = createServer();
 
@@ -13,12 +13,13 @@ const io = new Server(httpServer, {
   allowEIO3: true,
 });
 
+// Lê o motivo do objeto 'game' (pode ser Timeout ou Resignation)
 const onGameTimeout = (game) => {
   io.to(`game-${game.id}`).emit("game-ended", {
     winnerId: game.winner,
     p1Points: game.player1_points,
     p2Points: game.player2_points,
-    reason: "Timeout",
+    reason: game.reason || "Timeout", 
   });
   io.to(`game-${game.id}`).emit("game-update", game);
 };
@@ -44,6 +45,16 @@ io.on("connection", (socket) => {
         `⚠️ Jogo ${gameId} não encontrado em memória durante reconnect.`
       );
     }
+  });
+
+  // Evento: Jogador desistiu
+  socket.on("resign-game", ({ gameId, userId }) => {
+      // Passamos o onGameTimeout como callback para notificar o fim do jogo
+      const result = handleResign(gameId, userId, onGameTimeout);
+      
+      if (result && result.error) {
+          console.error("Erro ao desistir:", result.error);
+      }
   });
 
   socket.on("start-game-engine", ({ gameId, p1Id, p2Id }) => {
@@ -76,6 +87,7 @@ io.on("connection", (socket) => {
         winnerId: updatedGame.winner,
         p1Points: updatedGame.player1_points,
         p2Points: updatedGame.player2_points,
+        reason: updatedGame.reason // Passa o motivo (Draw, Normal, etc)
       });
       setTimeout(() => removeGame(gameId), 600000);
     }

@@ -2,7 +2,7 @@
   <div class="min-h-screen bg-slate-100 flex flex-col font-sans text-slate-800">
     <div v-if="isLoading" class="flex-1 flex flex-col items-center justify-center">
       <div class="animate-spin rounded-full h-16 w-16 border-b-4 border-slate-600"></div>
-      <p class="mt-4 text-slate-500 font-medium">A carregar jogo...</p>
+      <p class="mt-4 text-slate-500 font-medium">A sincronizar tabuleiro...</p>
     </div>
 
     <div
@@ -17,9 +17,7 @@
             <span class="text-4xl">⏳</span>
           </div>
           <CardTitle class="text-2xl">À espera de oponente...</CardTitle>
-          <CardDescription>
-            Jogo #{{ game?.id }} • Bisca de {{ game?.type || '?' }}
-          </CardDescription>
+          <CardDescription>Jogo #{{ game?.id }}</CardDescription>
         </CardHeader>
         <CardContent class="space-y-4">
           <p class="text-slate-600">Aguarda que alguém entre pelo Lobby.</p>
@@ -80,7 +78,6 @@
               {{ isMyTurn ? 'A TUA VEZ' : `Vez de ${opponentName}` }}
             </span>
           </div>
-
           <div class="w-32 h-1.5 bg-slate-200 rounded-full overflow-hidden">
             <div
               class="h-full transition-all duration-100 ease-linear"
@@ -90,16 +87,22 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-6 bg-slate-50 px-4 py-1 rounded-lg border">
-          <div class="text-center opacity-70">
-            <span class="block text-[10px] uppercase font-bold text-slate-400">Oponente</span>
-            <span class="text-xl font-mono font-black text-slate-600">{{ opponentScore }}</span>
+        <div class="flex items-center gap-4">
+          <div class="flex items-center gap-6 bg-slate-50 px-4 py-1 rounded-lg border">
+            <div class="text-center opacity-70">
+              <span class="block text-[10px] uppercase font-bold text-slate-400">Oponente</span>
+              <span class="text-xl font-mono font-black text-slate-600">{{ opponentScore }}</span>
+            </div>
+            <span class="text-slate-300 font-bold text-xs">VS</span>
+            <div class="text-center">
+              <span class="block text-[10px] uppercase font-bold text-green-600/70">Tu</span>
+              <span class="text-xl font-mono font-black text-green-600">{{ myScore }}</span>
+            </div>
           </div>
-          <span class="text-slate-300 font-bold text-xs">VS</span>
-          <div class="text-center">
-            <span class="block text-[10px] uppercase font-bold text-green-600/70">Tu</span>
-            <span class="text-xl font-mono font-black text-green-600">{{ myScore }}</span>
-          </div>
+
+          <Button variant="destructive" size="sm" @click="resignGame" title="Desistir do Jogo">
+            🏳️
+          </Button>
         </div>
       </header>
 
@@ -240,13 +243,6 @@
                     :src="'/cards/semFace.png'"
                     class="w-full h-full object-cover rounded-lg border-2 border-white"
                   />
-                  <div class="absolute inset-0 flex items-center justify-center">
-                    <span
-                      class="bg-slate-900 text-white text-lg font-bold w-8 h-8 rounded-full flex items-center justify-center shadow-lg border border-white/20"
-                    >
-                      {{ safeGame.deck.length }}
-                    </span>
-                  </div>
                 </div>
                 <div
                   v-else
@@ -288,7 +284,6 @@
           v-if="isWinner"
           class="absolute inset-0 pointer-events-none opacity-20 bg-yellow-200"
         ></div>
-
         <CardHeader>
           <div class="text-7xl mb-4 animate-bounce filter drop-shadow-lg">
             {{ isWinner ? '🏆' : '💀' }}
@@ -299,20 +294,8 @@
             >{{ winnerMessage }}</CardTitle
           >
           <CardDescription class="text-lg mt-4 bg-white/50 p-4 rounded-xl border">
-            <div class="grid grid-cols-2 divide-x divide-slate-300">
-              <div class="flex flex-col">
-                <span class="text-xs uppercase font-bold text-slate-500">Tu</span>
-                <span
-                  class="text-2xl font-black"
-                  :class="isWinner ? 'text-green-600' : 'text-slate-800'"
-                  >{{ myScore }}</span
-                >
-              </div>
-              <div class="flex flex-col">
-                <span class="text-xs uppercase font-bold text-slate-500">{{ opponentName }}</span>
-                <span class="text-2xl font-black text-slate-800">{{ opponentScore }}</span>
-              </div>
-            </div>
+            Pontuação Final: <span class="font-bold">{{ myScore }}</span> -
+            <span class="font-bold">{{ opponentScore }}</span>
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -370,17 +353,14 @@ const gameStatus = computed(() => {
 })
 
 const myID = computed(() => authStore.user?.id)
-// 🔥 CORREÇÃO 1: Adicionado optional chaining (?.) e fallback
-const amIPlayer1 = computed(() => {
-  return Number(game.value?.player1_user_id) === Number(myID.value)
-})
+const amIPlayer1 = computed(() => Number(game.value?.player1_user_id) === Number(myID.value))
+
 const opponentName = computed(() => {
   if (!game.value) return 'Oponente'
   if (amIPlayer1.value) return game.value.player2?.nickname || 'A aguardar...'
   return game.value.player1?.nickname || 'Criador da Sala'
 })
 
-// 🔥 CORREÇÃO 1: Adicionada proteção para não crashar se game.value for null
 const myScore = computed(() => {
   if (!game.value) return 0
   return amIPlayer1.value ? game.value.player1_points || 0 : game.value.player2_points || 0
@@ -427,6 +407,13 @@ const playCard = (card) => {
   if (game.value?.id) {
     socketStore.playCard(game.value.id, card)
   }
+}
+
+// 🔥 AÇÃO DE DESISTIR
+const resignGame = () => {
+  if (!game.value?.id || !myID.value) return
+  if (!confirm('Tens a certeza que queres desistir?')) return
+  socketStore.socket.emit('resign-game', { gameId: game.value.id, userId: myID.value })
 }
 
 watch(
@@ -522,31 +509,43 @@ onMounted(async () => {
     gameStore.activeMultiplayerGame = { ...gameStore.activeMultiplayerGame, ...gameState }
   })
 
+  // TRATAMENTO DE FIM DE JOGO
   socketStore.socket.on('game-ended', async (result) => {
     showGameOverModal.value = true
     sessionStorage.removeItem('currentGameId')
 
+    // 1. Timeout
     if (result.reason === 'Timeout') {
       winnerMessage.value =
         Number(result.winnerId) === Number(myID.value)
           ? 'Oponente Excedeu o Tempo! ⚡'
           : 'Tempo Esgotado! 🐢'
       isWinner.value = Number(result.winnerId) === Number(myID.value)
-      if (isWinner.value) await finalizeGameInAPI(result)
-      return
+
+      // 2. Desistência (Resign)
+    } else if (result.reason === 'Resignation') {
+      winnerMessage.value =
+        Number(result.winnerId) === Number(myID.value)
+          ? 'Oponente Desistiu! 🎉'
+          : 'Desististe do Jogo 🏳️'
+      isWinner.value = Number(result.winnerId) === Number(myID.value)
+
+      // 3. Fim Normal
+    } else {
+      if (result.winnerId === 'Draw') {
+        winnerMessage.value = 'Empate! 🤝'
+        isWinner.value = false
+      } else if (Number(result.winnerId) === Number(myID.value)) {
+        winnerMessage.value = 'VITÓRIA! 🏆'
+        isWinner.value = true
+      } else {
+        winnerMessage.value = 'Derrota... 😢'
+        isWinner.value = false
+      }
     }
 
-    if (result.winnerId === 'Draw') {
-      winnerMessage.value = 'Empate! 🤝'
-      isWinner.value = false
-    } else if (Number(result.winnerId) === Number(myID.value)) {
-      winnerMessage.value = 'VITÓRIA! 🏆'
-      isWinner.value = true
-      await finalizeGameInAPI(result)
-    } else {
-      winnerMessage.value = 'Derrota... 😢'
-      isWinner.value = false
-    }
+    // Se eu ganhei (por qualquer motivo), gravo na BD
+    if (isWinner.value) await finalizeGameInAPI(result)
   })
 })
 
