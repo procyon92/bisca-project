@@ -323,7 +323,13 @@ const joinGame = async (gameId) => {
     const game = gameStore.multiplayerGames.find((g) => g.id === gameId)
     if (game) {
       const p1Id = game.player1_user_id || game.player1?.id
-      socketStore.startGameEngine(gameId, p1Id, myUserId.value)
+
+      // 🔥 CORREÇÃO: Determina quantas cartas distribuir (3 ou 9)
+      const handSize = game.type == '9' ? 9 : 3
+
+      // 🔥 CORREÇÃO: Envia o handSize para o servidor
+      socketStore.startGameEngine(gameId, p1Id, myUserId.value, handSize)
+
       gameStore.activeMultiplayerGame = game
       sessionStorage.setItem('currentGameId', gameId)
       router.push('/game')

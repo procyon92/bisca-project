@@ -40,7 +40,7 @@ export const useSocketStore = defineStore('socket', () => {
 
     socket.value.on('game-created', (game) => {
       const myId = authStore.user?.id
-      if (myId && game.player1_user_id === myId) {
+      if (myId && (game.player1_user_id === myId || game.player1?.id === myId)) {
         gameStore.activeMultiplayerGame = game
       } else {
         const exists = gameStore.multiplayerGames.find((g) => g.id === game.id)
@@ -57,11 +57,12 @@ export const useSocketStore = defineStore('socket', () => {
       }
     })
 
-    // QUANDO O JOGO COMEÇA (Recebe o estado inicial do motor de jogo)
+    // QUANDO O JOGO COMEÇA
     socket.value.on('game-start', (game) => {
       console.log('🚀 Jogo Começou!', game)
       gameStore.activeMultiplayerGame = game
-      router.push('/game/multiplayer')
+      // 🔥 CORREÇÃO: Rota atualizada
+      router.push('/game') 
     })
 
     socket.value.on('game-update', (game) => {
@@ -86,17 +87,15 @@ export const useSocketStore = defineStore('socket', () => {
     socket.value.emit('join-game', gameId)
   }
 
-  // 🔥 ESTA É A FUNÇÃO QUE FALTAVA E FAZ O BOTÃO "NÃO FAZER NADA" 🔥
-  const startGameEngine = (gameId, p1Id, p2Id) => {
+  const startGameEngine = (gameId, p1Id, p2Id, handSize) => {
     if (!socket.value) return
-    console.log('🏁 A pedir ao servidor para baralhar as cartas...')
-    socket.value.emit('start-game-engine', { gameId, p1Id, p2Id })
+    console.log(`🏁 A pedir ao servidor para baralhar as cartas (${handSize || 3})...`)
+    socket.value.emit('start-game-engine', { gameId, p1Id, p2Id, handSize })
   }
 
   const playCard = (gameId, card) => {
     if (!socket.value) return
 
-    // Verifica se temos user logado
     if (!authStore.user?.id) {
       console.error('Erro: Utilizador não identificado')
       return
@@ -106,6 +105,14 @@ export const useSocketStore = defineStore('socket', () => {
       gameId,
       userId: authStore.user.id, 
       card,
+    })
+  }
+
+  const resignGame = (gameId) => {
+    if (!socket.value || !authStore.user?.id) return
+    socket.value.emit('resign-game', { 
+        gameId, 
+        userId: authStore.user.id 
     })
   }
 
@@ -131,8 +138,9 @@ export const useSocketStore = defineStore('socket', () => {
     emitJoin,
     createGame,
     joinGame,
-    startGameEngine, // <--- Não esqueças de exportar aqui também!
+    startGameEngine,
     playCard,
+    resignGame, 
     cancelGame,
     disconnect,
   }

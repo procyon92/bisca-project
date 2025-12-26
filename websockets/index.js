@@ -1,6 +1,13 @@
 import { createServer } from "http";
 import { Server } from "socket.io";
-import { initGame, getGame, removeGame, handlePlayCard } from "./gameEngine.js";
+// 🔥 CORREÇÃO 1: Adicionado handleResign aos imports
+import {
+  initGame,
+  getGame,
+  removeGame,
+  handlePlayCard,
+  handleResign,
+} from "./gameEngine.js";
 
 const httpServer = createServer();
 
@@ -13,12 +20,13 @@ const io = new Server(httpServer, {
   allowEIO3: true,
 });
 
+// 🔥 CORREÇÃO 2: callback agora usa game.reason para suportar 'Resignation'
 const onGameTimeout = (game) => {
   io.to(`game-${game.id}`).emit("game-ended", {
     winnerId: game.winner,
     p1Points: game.player1_points,
     p2Points: game.player2_points,
-    reason: "Timeout",
+    reason: game.reason || "Timeout",
   });
   io.to(`game-${game.id}`).emit("game-update", game);
 };
@@ -46,12 +54,26 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("start-game-engine", ({ gameId, p1Id, p2Id }) => {
-    console.log(`🚀 A iniciar motor para #${gameId}`);
-    // Se o jogo já existir, não reinicia, devolve o existente
+  // 🔥 CORREÇÃO 3: Listener para Desistência
+  socket.on("resign-game", ({ gameId, userId }) => {
+    const result = handleResign(gameId, userId, onGameTimeout);
+
+    if (result && result.error) {
+      console.error("Erro ao desistir:", result.error);
+    }
+  });
+
+  // 🔥 CORREÇÃO 4: Recebe handSize e passa para o initGame
+  socket.on("start-game-engine", ({ gameId, p1Id, p2Id, handSize }) => {
+    console.log(
+      `🚀 A iniciar motor para #${gameId} com ${handSize || 3} cartas`
+    );
+
     let gameState = getGame(gameId);
     if (!gameState) {
-      gameState = initGame(gameId, p1Id, p2Id, onGameTimeout);
+      // Se handSize não vier definido, usa 3 como fallback
+      const size = handSize ? Number(handSize) : 3;
+      gameState = initGame(gameId, p1Id, p2Id, size, onGameTimeout);
     }
     io.to(`game-${gameId}`).emit("game-start", gameState);
   });
@@ -60,7 +82,6 @@ io.on("connection", (socket) => {
     const updatedGame = handlePlayCard(gameId, userId, card, onGameTimeout);
 
     if (updatedGame.error) {
-      // Envia erro só para quem tentou jogar
       socket.emit("game-error", updatedGame.error);
       console.error("🚫 Jogada inválida:", updatedGame.error);
       return;
@@ -76,6 +97,7 @@ io.on("connection", (socket) => {
         winnerId: updatedGame.winner,
         p1Points: updatedGame.player1_points,
         p2Points: updatedGame.player2_points,
+        reason: updatedGame.reason, // 🔥 Envia o motivo correto (Normal, Resignation, etc)
       });
       setTimeout(() => removeGame(gameId), 600000);
     }

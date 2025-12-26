@@ -98,10 +98,20 @@ const startTurnTimer = (game, timeoutCallback) => {
 
 // --- API DO MOTOR ---
 
-export const initGame = (gameId, player1Id, player2Id, timeoutCallback) => {
+// 🔥 ATUALIZADO: Aceita handSize (default 3) e o callback passa para o fim
+export const initGame = (
+  gameId,
+  player1Id,
+  player2Id,
+  handSize = 3,
+  timeoutCallback
+) => {
   const deck = shuffleDeck(createDeck());
-  const player1Hand = deck.splice(0, 3);
-  const player2Hand = deck.splice(0, 3);
+
+  // Usa o handSize para distribuir (3 ou 9)
+  const player1Hand = deck.splice(0, handSize);
+  const player2Hand = deck.splice(0, handSize);
+
   const trumpCard = deck[0];
   deck.push(deck.shift());
 
@@ -121,17 +131,15 @@ export const initGame = (gameId, player1Id, player2Id, timeoutCallback) => {
     player2_points: 0,
     currentTurn: player1Id,
     winner: null,
-    // NÃO COLOCAR 'timer' AQUI DIRETAMENTE
     turnDeadline: null,
+    type: handSize === 9 ? "9" : "3", // Útil para debugging ou UI
   };
 
-  // 🔥 CORREÇÃO CRÍTICA:
-  // Definir a propriedade 'timer' como não-enumerável.
-  // Assim ela existe na memória mas o Socket.IO ignora-a ao enviar para o cliente.
+  // Definir timer como não-enumerável para o Socket.IO não o tentar enviar
   Object.defineProperty(gameState, "timer", {
     value: null,
     writable: true,
-    enumerable: false, // <--- O SEGREDO ESTÁ AQUI
+    enumerable: false,
     configurable: true,
   });
 
@@ -235,6 +243,47 @@ export const handlePlayCard = (gameId, userId, card, timeoutCallback) => {
       startTurnTimer(game, timeoutCallback);
     }
   }
+
+  return game;
+};
+
+// 🔥 ADICIONADO: Lógica de Desistência
+export const handleResign = (gameId, userId, timeoutCallback) => {
+  const game = games.get(gameId);
+  if (!game) return { error: "Jogo não encontrado" };
+
+  console.log(`🏳️ Jogador ${userId} desistiu do jogo ${gameId}`);
+
+  const loserId = game.currentTurn;
+  const winnerId =
+    Number(userId) === Number(game.player1_user_id)
+      ? game.player2_user_id
+      : game.player1_user_id;
+
+  let extraPoints = 0;
+  extraPoints += sumCards(game.player1Hand);
+  extraPoints += sumCards(game.player2Hand);
+  extraPoints += sumCards(game.deck);
+  extraPoints += sumCards(game.table.map((t) => t.card));
+
+  if (Number(winnerId) === Number(game.player1_user_id)) {
+    game.player1_points += extraPoints;
+  } else {
+    game.player2_points += extraPoints;
+  }
+
+  game.player1Hand = [];
+  game.player2Hand = [];
+  game.deck = [];
+  game.table = [];
+
+  game.status = "Ended";
+  game.winner = winnerId;
+  game.reason = "Resignation";
+
+  if (game.timer) clearTimeout(game.timer);
+
+  if (timeoutCallback) timeoutCallback(game);
 
   return game;
 };
