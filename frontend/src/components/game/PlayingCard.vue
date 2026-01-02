@@ -1,27 +1,20 @@
 <template>
   <div
-    class="relative select-none transition-all duration-300 aspect-2/3 rounded-lg"
+    class="relative select-none transition-all duration-300 aspect-[2/3] rounded-lg h-full w-auto"
     :class="[
-      'w-24 md:w-32',
-      /* NF5: Feedback visual claro para interações do utilizador */
-      isInteractive && !isFaceDown ? 'cursor-pointer hover:-translate-y-2' : 'cursor-default',
+      isInteractive && !isFaceDown ? 'cursor-pointer hover:brightness-110' : 'cursor-default',
       isSelected ? '-translate-y-4 z-50' : '',
     ]"
     @click="handleClick"
   >
     <img
       :src="isFaceDown ? '/img/cards/semFace.png' : cardImagePath"
-      :alt="isFaceDown ? 'Costas da carta' : `${card?.rank} de ${card?.suit}`"
-      class="w-full h-full object-contain transition-all duration-300"
-      :class="[
-        'drop-shadow-[0_4px_6px_rgba(0,0,0,0.4)]',
-        isSelected ? 'drop-shadow-[0_0_15px_rgba(250,204,21,0.8)]' : 'hover:drop-shadow-[0_10px_15px_rgba(0,0,0,0.5)]'
-      ]"
+      :alt="isFaceDown ? 'Costas' : `${card?.rank} de ${card?.suit}`"
+      class="h-full w-full object-contain"
       loading="eager"
     />
   </div>
 </template>
-
 <script setup>
 import { computed } from 'vue'
 

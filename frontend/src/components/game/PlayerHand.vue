@@ -1,13 +1,10 @@
 <template>
-  <div class="relative flex justify-center items-end h-40 md:h-48 w-full z-10 select-none">
-
+  <div class="relative flex justify-center items-end h-full w-full z-10 select-none">
     <div
-      class="flex transition-all duration-500 ease-out py-4"
+      class="flex transition-all duration-500 ease-out py-2 h-full items-end"
       :class="[
-        // G3: Espaçamento dinâmico para Bisca de 3 ou Bisca de 9
-        cards.length > 5 ? '-space-x-10 md:-space-x-14' : '-space-x-4 md:-space-x-8',
-        // NF5: Melhora a seleção quando é o turno do jogador
-        isInteractive ? 'hover:-space-x-6 md:hover:-space-x-8' : ''
+        cards.length > 5 ? '-space-x-8 md:-space-x-12' : '-space-x-4 md:-space-x-6',
+        isInteractive ? 'hover:-space-x-2 md:hover:-space-x-4' : '',
       ]"
     >
       <PlayingCard
@@ -17,12 +14,11 @@
         :isInteractive="isInteractive"
         :isFaceDown="isFaceDown"
         :style="getCardStyle(index)"
-        class="origin-bottom transition-all duration-300 shadow-md"
+        class="origin-bottom transition-all duration-300 shadow-md h-full"
         :class="[
-            // NF5: Feedback visual ao passar o rato (apenas se for o turno)
-            isInteractive
-              ? 'hover:rotate-0! hover:-translate-y-10! hover:z-50! hover:shadow-2xl cursor-pointer'
-              : 'cursor-default'
+          isInteractive
+            ? 'hover:rotate-0! hover:-translate-y-[20%]! hover:z-50! hover:shadow-2xl cursor-pointer'
+            : 'cursor-default',
         ]"
         @play="onPlayCard"
       />

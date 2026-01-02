@@ -1,15 +1,13 @@
 <template>
   <div class="flex-1 flex flex-col h-full w-full font-sans overflow-hidden bg-slate-200">
     <header
-      class="bg-white border-b border-slate-300 px-4 py-2 shadow-sm flex items-center justify-between z-30 h-16"
+      class="bg-white border-b border-slate-300 px-4 py-2 shadow-sm flex items-center justify-between z-30 h-16 shrink-0"
     >
       <div class="flex items-center gap-3">
         <span class="text-2xl">🃏</span>
+
         <div class="flex flex-col">
           <span class="font-bold text-slate-800 leading-none">Bisca DAD</span>
-          <span class="text-[10px] uppercase text-indigo-600 font-bold tracking-tighter mt-1">
-            {{ isMatch ? 'Modo Partida (Match)' : 'Jogo Simples (Standalone)' }}
-          </span>
         </div>
       </div>
 
@@ -23,98 +21,67 @@
       />
     </header>
 
-    <main class="flex-1 relative flex items-center justify-center p-2 md:p-6 overflow-hidden">
+    <main class="flex-1 relative flex items-center justify-center p-2 md:p-4 overflow-hidden">
       <div
-        class="w-full h-full max-w-6xl aspect-video bg-emerald-800 rounded-[4rem] border-12 border-amber-900 shadow-[0_0_50px_rgba(0,0,0,0.5)] relative flex flex-col justify-between py-8 overflow-hidden"
+        class="w-full h-full max-w-6xl max-h-[85vh] aspect-video bg-emerald-800 rounded-[3rem] border-[10px] border-amber-900 shadow-[0_0_50px_rgba(0,0,0,0.5)] relative flex flex-col overflow-hidden"
       >
         <div
           class="absolute inset-0 opacity-20 pointer-events-none bg-[url('https://www.transparenttextures.com/patterns/felt.png')]"
         ></div>
 
-        <button
-          v-if="game.status === 'Playing' || game.status === 'PL'"
-          @click="$emit('resign')"
-          class="absolute top-6 right-10 z-30 bg-black/20 hover:bg-red-600/40 text-white/50 hover:text-white px-4 py-2 rounded-full border border-white/10 text-[9px] font-black uppercase tracking-widest transition-all"
-        >
-          Desistir da Partida
-        </button>
-
-        <div class="relative z-10 flex justify-center h-24">
-          <div class="transform rotate-180 transition-all duration-500">
-            <PlayerHand :cards="opponentHandArray" :isFaceDown="true" class="scale-75" />
-          </div>
-        </div>
-
-        <div class="flex-1 flex items-center justify-center relative px-32">
+        <div class="h-[30%] w-full flex justify-center items-start z-10">
           <div
-            v-if="game.mode === 'multi' && !game.player2?.isBot"
-            class="absolute left-10 top-1/2 -translate-y-1/2 z-30"
+            class="transform rotate-180 scale-75 md:scale-90 origin-center h-full -translate-y-1/2 opacity-80 hover:opacity-100 transition-opacity"
           >
-            <GameTimer
-              :turnDeadline="game?.turnDeadline"
-              :isMyTurn="isMyTurn"
-              :opponentName="opponentName"
-              class="scale-90"
-            />
+            <PlayerHand :cards="opponentHandArray" :isFaceDown="true" />
           </div>
-
-          <div class="relative w-full h-full flex items-center justify-center pointer-events-none">
-            <div
-              v-if="tableCards.length === 0"
-              class="border-2 border-dashed border-white/10 rounded-xl w-24 h-36 flex items-center justify-center text-white/10 text-[10px] font-black uppercase tracking-widest"
-            >
-              Vaza
-            </div>
-
-            <transition-group name="pop">
-              <div
-                v-if="opponentPlayedCard"
-                :key="'opp-' + opponentPlayedCard.card.code"
-                class="absolute left-[32%] top-1/2 -translate-y-1/2 z-20"
-              >
-                <p
-                  class="absolute -top-10 left-1/2 -translate-x-1/2 text-white/80 text-[10px] font-black uppercase tracking-widest bg-black/30 px-3 py-1 rounded-full whitespace-nowrap"
-                >
-                  {{ opponentName }}
-                </p>
-                <PlayingCard
-                  :card="opponentPlayedCard.card"
-                  class="shadow-2xl transform rotate-3 scale-110"
-                />
-              </div>
-
-              <div
-                v-if="myPlayedCard"
-                :key="'me-' + myPlayedCard.card.code"
-                class="absolute right-[32%] top-1/2 -translate-y-1/2 z-20"
-              >
-                <PlayingCard
-                  :card="myPlayedCard.card"
-                  class="shadow-2xl transform -rotate-2 scale-110"
-                />
-              </div>
-            </transition-group>
-          </div>
-
-          <transition name="fade">
-            <div v-if="deckCount > 0" class="absolute right-8 top-1/2 -translate-y-1/2 z-10">
-              <TrumpCard :card="trumpCard" :deck-count="deckCount" />
-            </div>
-          </transition>
         </div>
 
-        <div class="relative z-30 flex justify-center">
+        <div class="h-[45%] w-full flex items-center justify-center relative px-4 md:px-20">
+
+  <div class="relative w-full h-full flex items-center justify-center pointer-events-none -translate-y-6">
+
+    <div v-if="tableCards.length === 0" class="border-2 border-dashed border-white/5 rounded-xl aspect-[2/3] h-24 md:h-32 flex items-center justify-center text-white/10 text-[10px] font-black uppercase tracking-widest">
+      Vaza
+    </div>
+
+    <transition-group name="pop">
+      <div
+        v-if="opponentPlayedCard"
+        :key="'opp-' + opponentPlayedCard.card.code"
+        class="absolute left-[25%] md:left-[35%] h-[70%] flex flex-col items-center justify-center"
+      >
+        <p class="absolute -top-8 left-1/2 -translate-x-1/2 text-white/80 text-[10px] font-black uppercase tracking-widest bg-black/30 px-3 py-1 rounded-full whitespace-nowrap">
+          {{ opponentName }}
+        </p>
+        <PlayingCard :card="opponentPlayedCard.card" class="shadow-2xl transform rotate-2" />
+      </div>
+
+      <div
+        v-if="myPlayedCard"
+        :key="'me-' + myPlayedCard.card.code"
+        class="absolute right-[25%] md:right-[35%] h-[70%] flex flex-col items-center justify-center"
+      >
+        <PlayingCard :card="myPlayedCard.card" class="shadow-2xl transform -rotate-2" />
+        <p class="absolute -bottom-8 left-1/2 -translate-x-1/2 text-white/40 text-[9px] font-bold uppercase tracking-widest">
+          Tu
+        </p>
+      </div>
+    </transition-group>
+  </div>
+
+  <div class="absolute right-4 md:right-10 h-full flex items-center z-10">
+    <div class="scale-75 md:scale-90 lg:scale-100">
+      <TrumpCard :card="trumpCard" :deck-count="deckCount" />
+    </div>
+  </div>
+</div>
+
+        <div class="h-[30%] w-full flex justify-center items-end pb-4 z-20">
           <PlayerHand :cards="myHand" :isInteractive="isMyTurn" @play-card="handlePlayCard" />
         </div>
       </div>
     </main>
-
-    <div
-      v-if="!isMyTurn && (game.status === 'Playing' || game.status === 'PL')"
-      class="fixed bottom-10 left-1/2 -translate-x-1/2 z-40 bg-black/80 backdrop-blur-md text-white px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-widest border border-white/10 shadow-2xl"
-    >
-      A aguardar {{ opponentName }}...
-    </div>
   </div>
 </template>
 
