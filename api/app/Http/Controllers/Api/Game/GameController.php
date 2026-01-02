@@ -202,6 +202,9 @@ class GameController extends Controller
                 return response()->json(['message' => 'Jogo já finalizado.'], 400);
             }
 
+            $endTime = now();
+            $totalSeconds = $game->began_at ? $game->began_at->diffInSeconds($endTime) : 0;
+
             $game->update([
                 'status' => 'Ended',
                 'winner_user_id' => $validated['winner_id'],
@@ -209,7 +212,8 @@ class GameController extends Controller
                 'player1_points' => $validated['player1_points'],
                 'player2_points' => $validated['player2_points'],
                 'is_draw' => ($validated['player1_points'] == 60 && $validated['player2_points'] == 60),
-                'ended_at' => now(),
+                'ended_at' => $endTime,
+                'total_time' => $totalSeconds,
             ]);
 
             if ($game->match_id) {
