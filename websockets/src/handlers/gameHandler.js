@@ -211,24 +211,89 @@ export const handleGameEvents = (io, socket) => {
     }
   });
 
-  socket.on("join-game", (gameID) => {
+  socket.on("join-game", async (gameID) => { // Adicionado async para a chamada à API
     const user = getUser(socket.id);
     const game = getGames().find((g) => g.id === gameID);
-    if (!game || user?.type === "A") return socket.emit("game-error", "Ação inválida.");
 
+    // Bloqueios de segurança
+    if (!game || user?.type === "A") {
+      return socket.emit("game-error", "Ação inválida ou utilizador não autorizado.");
+    }
+
+    if (game.player1.id === user.id) {
+      return socket.emit("game-error", "Não podes jogar contra ti próprio.");
+    }
+
+    // 1. Executa a lógica de entrada no motor de jogo (engine.js)
     const updatedGame = joinGame(gameID, user);
+
     if (updatedGame) {
       socket.join(`game-${updatedGame.id}`);
       
-      // Multiplayer: Reforçar injeção quando o P2 entra
+      // Multiplayer: Injetar lógica de timeout para o novo jogador
       attachTimeoutLogic(updatedGame, io);
 
+      // Notificar o Lobby que este jogo já não está pendente
       emitLobbyUpdate(io);
+
+      // --- LÓGICA DE TRANSIÇÃO E COBRANÇA ---
+
       if (updatedGame.isMatch) {
+        // CASO MATCH: Vai para o Setup (negociar stake) e aguarda "Ready" manual
         updatedGame.status = "Setup";
         updatedGame.stakeTurnPlayerId = user.id;
+        io.to(`game-${updatedGame.id}`).emit("game-start", updatedGame);
+      } 
+      else {
+        // CASO STANDALONE MULTIPLAYER: Inicia e cobra moedas AUTOMATICAMENTE
+        try {
+          // Forçamos os readyPlayers para avançar sem intervenção do utilizador
+          if (!updatedGame.readyPlayers) updatedGame.readyPlayers = new Set();
+          updatedGame.readyPlayers.add(String(updatedGame.player1.id));
+          updatedGame.readyPlayers.add(String(updatedGame.player2.id));
+
+          // Chamada à API para descontar as 2 moedas a cada um (conforme definido no GameController)
+          const payload = {
+            player1_id: updatedGame.player1.id,
+            player2_id: updatedGame.player2.id,
+            type: String(updatedGame.type),
+            stake: 2, // Fixo para standalone
+            is_match: 0,
+            mode: 'multi'
+          };
+
+          const token = updatedGame.systemToken || socket.handshake.auth?.token;
+
+          const response = await axios.post(
+            `${API_URL}/games/init`, 
+            payload, 
+            getAuthHeaders(token)
+          );
+
+          // Guardar IDs da API para o histórico final
+          updatedGame.api_id = response.data.id;
+          
+          // Iniciar o jogo
+          updatedGame.status = "Playing";
+          io.to(`game-${updatedGame.id}`).emit("game-start", updatedGame);
+          
+          // Iniciar timer de turno
+          setGameTimeout(updatedGame, handleGameTimeout);
+
+          console.log(`✅ Standalone Multiplayer iniciado e cobrado (ID: ${updatedGame.api_id})`);
+
+        } catch (error) {
+          console.error("❌ Erro ao iniciar Standalone na API:", error.response?.data || error.message);
+          
+          // Se falhar (ex: falta de moedas), removemos o jogador e cancelamos o início
+          updatedGame.player2 = null;
+          updatedGame.status = "Pending";
+          socket.leave(`game-${updatedGame.id}`);
+          
+          io.to(`game-${updatedGame.id}`).emit("game-error", "Saldo insuficiente para iniciar o jogo.");
+          emitLobbyUpdate(io);
+        }
       }
-      io.to(`game-${updatedGame.id}`).emit("game-start", updatedGame);
     }
   });
 
@@ -255,45 +320,68 @@ export const handleGameEvents = (io, socket) => {
     }
   });
 
-  socket.on("player-ready", async ({ gameId }) => {
+  // gameHandler.js
+
+socket.on("player-ready", async ({ gameId }) => {
     const game = getGames().find((g) => g.id === gameId);
-    if (game) {
-      if (!game.readyPlayers) game.readyPlayers = new Set();
-      game.readyPlayers.add(String(getUser(socket.id).id));
+    if (!game) return;
 
-      if (game.readyPlayers.size >= 2) {
+    // Adiciona o jogador à lista de prontos
+    if (!game.readyPlayers) game.readyPlayers = new Set();
+    game.readyPlayers.add(String(getUser(socket.id).id));
+
+    // Se ambos estiverem prontos e for Multiplayer
+    if (game.readyPlayers.size >= 2 && game.mode === "multi") {
         
-        // Multiplayer: Garantia final antes de começar
-        attachTimeoutLogic(game, io);
-
-        if (game.mode === "multi" && !game.api_id) {
+        // Só chamamos a API se o jogo ainda não tiver um api_id (evita cobranças duplas)
+        if (!game.api_id) {
             try {
+                // Preparamos os dados para o Laravel
                 const payload = {
                     player1_id: game.player1.id,
                     player2_id: game.player2.id,
-                    type: String(game.type),
-                    stake: game.stake,
-                    is_match: game.isMatch ? 1 : 0
+                    type: String(game.type),    // 3 ou 40 (ou 9)
+                    stake: game.stake,          // 2 para Standalone, >=3 para Match
+                    is_match: game.isMatch ? 1 : 0,
+                    mode: 'multi'
                 };
-                const response = await axios.post(`${API_URL}/games/init`, payload, getAuthHeaders(socket));
+
+                // Usamos o token do criador do jogo
+                const token = game.systemToken || socket.handshake.auth?.token;
+
+                // CHAMADA À API (POST /api/games/init)
+                const response = await axios.post(
+                    `${API_URL}/games/init`, 
+                    payload, 
+                    { headers: { Authorization: `Bearer ${token}` } }
+                );
+
+                // O Laravel responde com o ID do Jogo (e o ID da Match se for o caso)
                 game.api_id = response.data.id;
+                if (response.data.match_id) {
+                    game.match_id = response.data.match_id;
+                }
+
+                console.log(`✅ Jogo ${game.isMatch ? 'Match' : 'Standalone'} registado. ID: ${game.api_id}`);
+
             } catch (error) {
-                io.to(`game-${gameId}`).emit("game-error", "Erro ao iniciar jogo (Saldo insuficiente?).");
-                game.readyPlayers.clear();
+                // Se o Laravel der erro (ex: Saldo Insuficiente)
+                console.error("❌ Erro no Laravel:", error.response?.data);
+                
+                io.to(`game-${gameId}`).emit("game-error", "Saldo insuficiente para iniciar o jogo.");
+                game.readyPlayers.clear(); // Força os jogadores a clicarem Ready de novo ou saírem
                 return; 
             }
         }
 
+        // Se a API correu bem, mudamos o status para começar a jogar
         game.status = "Playing";
         io.to(`game-${gameId}`).emit("game-update", game);
         
-        // Apenas multiplayer (já garantido pelo engine, mas mal não faz)
-        if (game.mode === 'multi') {
-            setGameTimeout(game, handleGameTimeout);
-        }
-      }
+        // Ativa o timer de turno (só para multiplayer)
+        setGameTimeout(game, handleGameTimeout);
     }
-  });
+});
 
   socket.on("play-card", (payload) => {
     const user = getUser(socket.id);

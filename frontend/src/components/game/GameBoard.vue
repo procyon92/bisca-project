@@ -1,6 +1,8 @@
 <template>
   <div class="flex-1 flex flex-col h-full w-full font-sans overflow-hidden bg-slate-200">
-    <header class="bg-white border-b border-slate-300 px-4 py-2 shadow-sm flex items-center justify-between z-30 h-16">
+    <header
+      class="bg-white border-b border-slate-300 px-4 py-2 shadow-sm flex items-center justify-between z-30 h-16"
+    >
       <div class="flex items-center gap-3">
         <span class="text-2xl">🃏</span>
         <div class="flex flex-col">
@@ -11,20 +13,23 @@
         </div>
       </div>
 
-      <ScoreBoard 
-        :myScore="myScore" 
-        :opponentScore="opponentScore" 
+      <ScoreBoard
+        :myScore="myScore"
+        :opponentScore="opponentScore"
         :myMarks="myMarks"
         :opponentMarks="opponentMarks"
         :isMatch="isMatch"
-        :trumpSuit="trumpSuit" 
+        :trumpSuit="trumpSuit"
       />
     </header>
 
     <main class="flex-1 relative flex items-center justify-center p-2 md:p-6 overflow-hidden">
-      <div class="w-full h-full max-w-6xl aspect-video bg-emerald-800 rounded-[4rem] border-12 border-amber-900 shadow-[0_0_50px_rgba(0,0,0,0.5)] relative flex flex-col justify-between py-8 overflow-hidden">
-        
-        <div class="absolute inset-0 opacity-20 pointer-events-none bg-[url('https://www.transparenttextures.com/patterns/felt.png')]"></div>
+      <div
+        class="w-full h-full max-w-6xl aspect-video bg-emerald-800 rounded-[4rem] border-12 border-amber-900 shadow-[0_0_50px_rgba(0,0,0,0.5)] relative flex flex-col justify-between py-8 overflow-hidden"
+      >
+        <div
+          class="absolute inset-0 opacity-20 pointer-events-none bg-[url('https://www.transparenttextures.com/patterns/felt.png')]"
+        ></div>
 
         <button
           v-if="game.status === 'Playing' || game.status === 'PL'"
@@ -41,7 +46,10 @@
         </div>
 
         <div class="flex-1 flex items-center justify-center relative px-32">
-          <div v-if="game.mode === 'multi' && !game.player2?.isBot" class="absolute left-10 top-1/2 -translate-y-1/2 z-30">
+          <div
+            v-if="game.mode === 'multi' && !game.player2?.isBot"
+            class="absolute left-10 top-1/2 -translate-y-1/2 z-30"
+          >
             <GameTimer
               :turnDeadline="game?.turnDeadline"
               :isMyTurn="isMyTurn"
@@ -51,27 +59,48 @@
           </div>
 
           <div class="relative w-full h-full flex items-center justify-center pointer-events-none">
-            <div v-if="tableCards.length === 0" class="border-2 border-dashed border-white/10 rounded-xl w-24 h-36 flex items-center justify-center text-white/10 text-[10px] font-black uppercase tracking-widest">
+            <div
+              v-if="tableCards.length === 0"
+              class="border-2 border-dashed border-white/10 rounded-xl w-24 h-36 flex items-center justify-center text-white/10 text-[10px] font-black uppercase tracking-widest"
+            >
               Vaza
             </div>
 
             <transition-group name="pop">
-              <div v-if="opponentPlayedCard" :key="'opp-' + opponentPlayedCard.card.code" class="absolute left-[32%] top-1/2 -translate-y-1/2 z-20">
-                <p class="absolute -top-10 left-1/2 -translate-x-1/2 text-white/80 text-[10px] font-black uppercase tracking-widest bg-black/30 px-3 py-1 rounded-full whitespace-nowrap">
+              <div
+                v-if="opponentPlayedCard"
+                :key="'opp-' + opponentPlayedCard.card.code"
+                class="absolute left-[32%] top-1/2 -translate-y-1/2 z-20"
+              >
+                <p
+                  class="absolute -top-10 left-1/2 -translate-x-1/2 text-white/80 text-[10px] font-black uppercase tracking-widest bg-black/30 px-3 py-1 rounded-full whitespace-nowrap"
+                >
                   {{ opponentName }}
                 </p>
-                <PlayingCard :card="opponentPlayedCard.card" class="shadow-2xl transform rotate-3 scale-110" />
+                <PlayingCard
+                  :card="opponentPlayedCard.card"
+                  class="shadow-2xl transform rotate-3 scale-110"
+                />
               </div>
 
-              <div v-if="myPlayedCard" :key="'me-' + myPlayedCard.card.code" class="absolute right-[32%] top-1/2 -translate-y-1/2 z-20">
-                <PlayingCard :card="myPlayedCard.card" class="shadow-2xl transform -rotate-2 scale-110" />
+              <div
+                v-if="myPlayedCard"
+                :key="'me-' + myPlayedCard.card.code"
+                class="absolute right-[32%] top-1/2 -translate-y-1/2 z-20"
+              >
+                <PlayingCard
+                  :card="myPlayedCard.card"
+                  class="shadow-2xl transform -rotate-2 scale-110"
+                />
               </div>
             </transition-group>
           </div>
 
-          <div class="absolute right-8 top-1/2 -translate-y-1/2 z-10">
-            <TrumpCard :card="trumpCard" :deck-count="deckCount" />
-          </div>
+          <transition name="fade">
+            <div v-if="deckCount > 0" class="absolute right-8 top-1/2 -translate-y-1/2 z-10">
+              <TrumpCard :card="trumpCard" :deck-count="deckCount" />
+            </div>
+          </transition>
         </div>
 
         <div class="relative z-30 flex justify-center">
@@ -80,7 +109,10 @@
       </div>
     </main>
 
-    <div v-if="!isMyTurn && (game.status === 'Playing' || game.status === 'PL')" class="fixed bottom-10 left-1/2 -translate-x-1/2 z-40 bg-black/80 backdrop-blur-md text-white px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-widest border border-white/10 shadow-2xl">
+    <div
+      v-if="!isMyTurn && (game.status === 'Playing' || game.status === 'PL')"
+      class="fixed bottom-10 left-1/2 -translate-x-1/2 z-40 bg-black/80 backdrop-blur-md text-white px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-widest border border-white/10 shadow-2xl"
+    >
       A aguardar {{ opponentName }}...
     </div>
   </div>
@@ -121,7 +153,9 @@ const opponentScore = computed(() =>
 )
 
 // Lógica de Match (G3)
-const isMatch = computed(() => !!(props.game?.match_id || props.game?.game_match_id || props.game?.isMatch))
+const isMatch = computed(
+  () => !!(props.game?.match_id || props.game?.game_match_id || props.game?.isMatch),
+)
 
 const myMarks = computed(() =>
   isPlayer1.value ? props.game?.player1_marks || 0 : props.game?.player2_marks || 0,
@@ -140,16 +174,16 @@ const deckCount = computed(() => props.game?.deck?.length ?? (props.game?.deckCo
  */
 const myHand = computed(() => {
   if (!props.game) return []
-  return isPlayer1.value 
-    ? (props.game.player1Hand || props.game.player1_hand || [])
-    : (props.game.player2Hand || props.game.player2_hand || [])
+  return isPlayer1.value
+    ? props.game.player1Hand || props.game.player1_hand || []
+    : props.game.player2Hand || props.game.player2_hand || []
 })
 
 const opponentHandArray = computed(() => {
   if (!props.game) return []
-  const count = isPlayer1.value 
-    ? (props.game.player2Hand?.length || props.game.player2_hand?.length || 0)
-    : (props.game.player1Hand?.length || props.game.player1_hand?.length || 0)
+  const count = isPlayer1.value
+    ? props.game.player2Hand?.length || props.game.player2_hand?.length || 0
+    : props.game.player1Hand?.length || props.game.player1_hand?.length || 0
   // Gera cartas "fantasma" para o verso da mão do oponente
   return Array.from({ length: count }, (_, i) => ({ code: 'semFace', id: `back-${i}` }))
 })

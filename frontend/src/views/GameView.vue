@@ -120,8 +120,8 @@
                 JOGAR NOVAMENTE
               </button>
 
-              <button @click="quitGameAndGoLobby" class="w-full py-4 rounded-2xl text-slate-500 font-bold bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all">
-                {{ isSinglePlayer ? 'VOLTAR AO MENU' : 'VOLTAR AO LOBBY' }}
+              <button @click="quitGameAndGoMenu" class="w-full py-4 rounded-2xl text-slate-500 font-bold bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all">
+                VOLTAR AO MENU
               </button>
             </div>
           </div>
@@ -243,9 +243,10 @@ const handleSafeExit = (callback) => {
   }
 }
 
-const quitGameAndGoLobby = () => {
+const quitGameAndGoMenu = () => {
     handleSafeExit(() => {
-        router.push(isSinglePlayer.value ? '/' : '/lobby')
+        // Em vez de '/' usa o objeto com o nome da rota definido no router
+        router.push({ name: 'home' })
     })
 }
 

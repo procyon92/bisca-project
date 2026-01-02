@@ -69,6 +69,6 @@ Route::middleware(['auth:sanctum', 'not_blocked'])->group(function () {
 
         Route::get('/stats', [GlobalStatsController::class, 'index']);
         Route::get('/transactions', [TransactionController::class, 'indexAdmin']);
-        Route::get('/games', [GameController::class, 'userHistory']);
+        Route::get('/games', [GameController::class, 'globalHistory']);
     });
 });

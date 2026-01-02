@@ -53,7 +53,7 @@ class UserController extends Controller
         $user->fill([
             'name'     => $validated['name'],
             'email'    => $validated['email'],
-            'nickname' => $validated['nickname'],
+            'nickname' => $validated['nickname'] ?? null,
         ]);
 
         if (!empty($validated['password'])) {

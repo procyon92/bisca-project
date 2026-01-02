@@ -2,13 +2,6 @@
   <div class="relative flex justify-center items-end h-40 md:h-48 w-full z-10 select-none">
 
     <div
-      v-if="cards.length === 0"
-      class="absolute bottom-10 bg-slate-800/80 text-white px-4 py-2 rounded-lg backdrop-blur-sm text-xs font-bold animate-pulse"
-    >
-      A aguardar distribuição...
-    </div>
-
-    <div
       class="flex transition-all duration-500 ease-out py-4"
       :class="[
         // G3: Espaçamento dinâmico para Bisca de 3 ou Bisca de 9

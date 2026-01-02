@@ -28,6 +28,8 @@ class UpdateProfileRequest extends FormRequest
         $user = $this->route('user');
         $userId = $user ? $user->id : null;
 
+        $isPlayer = $user && $user->type === 'P';
+
         return [
             // Nome real do utilizador
             'name' => 'required|string|max:255',
@@ -43,7 +45,7 @@ class UpdateProfileRequest extends FormRequest
 
             // Nickname (máx 20 chars) deve ser único, ignorando o registo atual
             'nickname' => [
-                'required',
+                $isPlayer ? 'required' : 'nullable',
                 'string',
                 'max:20',
                 Rule::unique('users')->ignore($userId),
