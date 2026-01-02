@@ -1,13 +1,14 @@
 <template>
   <div class="container mx-auto p-6 max-w-7xl min-h-[80vh] flex flex-col font-sans">
-    
     <div class="mb-8 flex flex-col md:flex-row items-center justify-between gap-4">
       <div>
         <h1 class="text-3xl font-extrabold text-slate-900 flex items-center gap-3">
           <span class="bg-slate-900 text-white p-2 rounded-lg text-2xl">🛡️</span>
           Painel de Administração
         </h1>
-        <p class="text-slate-500 mt-1 uppercase text-[10px] font-bold tracking-widest">Controlo de Utilizadores e Auditoria do Sistema</p>
+        <p class="text-slate-500 mt-1 uppercase text-[10px] font-bold tracking-widest">
+          Controlo de Utilizadores e Auditoria do Sistema
+        </p>
       </div>
 
       <div class="flex bg-white p-1 rounded-lg border shadow-sm">
@@ -16,7 +17,11 @@
           :key="tab.key"
           @click="activeTab = tab.key"
           class="px-4 py-2 text-sm font-bold rounded-md transition-all flex items-center gap-2"
-          :class="activeTab === tab.key ? 'bg-slate-100 text-slate-900 shadow-inner' : 'text-slate-500 hover:text-slate-700'"
+          :class="
+            activeTab === tab.key
+              ? 'bg-slate-100 text-slate-900 shadow-inner'
+              : 'text-slate-500 hover:text-slate-700'
+          "
         >
           <span>{{ tab.icon }}</span> {{ tab.label }}
         </button>
@@ -24,9 +29,8 @@
     </div>
 
     <div v-if="activeTab === 'overview'" class="relative space-y-8 animate-in fade-in duration-300">
-      
-      <LoadingFeedback 
-        :visible="apiStore.isLoading && !stats.total_players" 
+      <LoadingFeedback
+        :visible="apiStore.isLoading && !stats.total_players"
         text="A carregar métricas do sistema..."
         class-name="absolute inset-0 z-10 bg-slate-50/50"
       />
@@ -47,7 +51,9 @@
             <div class="p-3 bg-green-50 text-green-600 rounded-full text-xl">🎮</div>
             <div>
               <p class="text-[10px] font-bold text-slate-400 uppercase">Multiplayer</p>
-              <h3 class="text-2xl font-black text-slate-800">{{ stats.total_multiplayer_games ?? 0 }}</h3>
+              <h3 class="text-2xl font-black text-slate-800">
+                {{ stats.total_multiplayer_games ?? 0 }}
+              </h3>
             </div>
           </CardContent>
         </Card>
@@ -57,7 +63,9 @@
             <div class="p-3 bg-yellow-50 text-yellow-600 rounded-full text-xl">💰</div>
             <div>
               <p class="text-[10px] font-bold text-slate-400 uppercase">Receita Bruta</p>
-              <h3 class="text-2xl font-black text-slate-800">{{ stats.total_revenue_coins ?? 0 }} <span class="text-xs">💰</span></h3>
+              <h3 class="text-2xl font-black text-slate-800">
+                {{ stats.total_revenue_coins ?? 0 }} <span class="text-xs">💰</span>
+              </h3>
             </div>
           </CardContent>
         </Card>
@@ -105,23 +113,36 @@
       </div>
 
       <div class="grid md:grid-cols-2 gap-6">
-        <Card class="hover:border-indigo-300 transition-colors cursor-pointer group" @click="$router.push('/admin/history/games')">
+        <Card
+          class="hover:border-indigo-300 transition-colors cursor-pointer group"
+          @click="$router.push('/admin/history/games')"
+        >
           <CardHeader>
-            <CardTitle class="text-lg group-hover:text-indigo-600 transition-colors">📜 Histórico Global de Jogos</CardTitle>
+            <CardTitle class="text-lg group-hover:text-indigo-600 transition-colors"
+              >📜 Histórico Global de Jogos</CardTitle
+            >
             <CardDescription>Auditoria completa de todos os jogos da plataforma.</CardDescription>
           </CardHeader>
         </Card>
 
-        <Card class="hover:border-indigo-300 transition-colors cursor-pointer group" @click="$router.push('/admin/history/wallet')">
+        <Card
+          class="hover:border-indigo-300 transition-colors cursor-pointer group"
+          @click="$router.push('/admin/history/wallet')"
+        >
           <CardHeader>
-            <CardTitle class="text-lg group-hover:text-indigo-600 transition-colors">🪙 Auditoria Financeira</CardTitle>
+            <CardTitle class="text-lg group-hover:text-indigo-600 transition-colors"
+              >🪙 Auditoria Financeira</CardTitle
+            >
             <CardDescription>Rastreio de todas as compras e movimentos de moedas.</CardDescription>
           </CardHeader>
         </Card>
       </div>
     </div>
 
-    <Card v-else-if="activeTab === 'users'" class="flex-1 relative shadow-md animate-in fade-in duration-300">
+    <Card
+      v-else-if="activeTab === 'users'"
+      class="flex-1 relative shadow-md animate-in fade-in duration-300"
+    >
       <CardHeader class="border-b border-slate-100 pb-4">
         <div class="flex flex-col md:flex-row justify-between items-center gap-4">
           <div>
@@ -130,14 +151,19 @@
           </div>
           <div class="relative w-full md:w-64">
             <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
-            <Input v-model="searchQuery" @input="debouncedSearch" placeholder="Procurar jogador..." class="pl-10 text-sm" />
+            <Input
+              v-model="searchQuery"
+              @input="debouncedSearch"
+              placeholder="Procurar jogador..."
+              class="pl-10 text-sm"
+            />
           </div>
         </div>
       </CardHeader>
 
       <CardContent class="p-0 min-h-[400px]">
-        <LoadingFeedback 
-          :visible="isLoadingUsers" 
+        <LoadingFeedback
+          :visible="isLoadingUsers"
           text="A atualizar lista de utilizadores..."
           size="lg"
           class-name="py-20"
@@ -148,7 +174,7 @@
             <thead class="text-[10px] text-slate-400 uppercase bg-slate-50 border-b font-black">
               <tr>
                 <th class="px-6 py-4">Utilizador</th>
-                <th class="px-6 py-4">Email</th>
+                <th class="px-6 py-4">Email / Tipo</th>
                 <th class="px-6 py-4 text-center">Status</th>
                 <th class="px-6 py-4 text-right">Ações</th>
               </tr>
@@ -157,38 +183,86 @@
               <tr v-for="user in users" :key="user.id" class="bg-white hover:bg-slate-50/50">
                 <td class="px-6 py-4 flex items-center gap-3">
                   <div class="h-8 w-8 rounded-full bg-slate-200 overflow-hidden border">
-                    <img :src="getAvatarUrl(user)" class="h-full w-full object-cover">
+                    <img :src="getAvatarUrl(user)" class="h-full w-full object-cover" />
                   </div>
                   <div>
                     <div class="font-bold text-slate-800">{{ user.name }}</div>
                     <div class="text-[10px] text-slate-400 font-mono">@{{ user.nickname }}</div>
                   </div>
                 </td>
-                <td class="px-6 py-4 font-mono text-xs">{{ user.email }}</td>
+                <td class="px-6 py-4">
+                  <div class="flex flex-col items-start gap-1">
+                    <span class="font-mono text-xs">{{ user.email }}</span>
+                    <span
+                      class="text-[9px] font-black px-2 py-0.5 rounded-full border uppercase tracking-wider"
+                      :class="
+                        user.type === 'A'
+                          ? 'bg-purple-100 text-purple-700 border-purple-200'
+                          : 'bg-slate-100 text-slate-500 border-slate-200'
+                      "
+                    >
+                      {{ user.type === 'A' ? '🛡️ Admin' : '👤 Jogador' }}
+                    </span>
+                  </div>
+                </td>
                 <td class="px-6 py-4 text-center">
-                  <span v-if="user.blocked" class="bg-red-50 text-red-600 text-[9px] font-black px-2 py-1 rounded-sm border border-red-100">🔒 Bloqueado</span>
-                  <span v-else class="bg-green-50 text-green-700 text-[9px] font-black px-2 py-1 rounded-sm border border-green-100 uppercase">✅ Ativo</span>
+                  <span
+                    v-if="user.blocked"
+                    class="bg-red-50 text-red-600 text-[9px] font-black px-2 py-1 rounded-sm border border-red-100"
+                    >🔒 Bloqueado</span
+                  >
+                  <span
+                    v-else
+                    class="bg-green-50 text-green-700 text-[9px] font-black px-2 py-1 rounded-sm border border-green-100 uppercase"
+                    >✅ Ativo</span
+                  >
                 </td>
                 <td class="px-6 py-4 text-right">
-                  <div class="flex items-center justify-end gap-2" v-if="user.id !== authStore.user.id">
-                    <Button size="sm" variant="outline" class="h-8 text-[10px] font-bold" @click="toggleBlockUser(user)">
+                  <div
+                    class="flex items-center justify-end gap-2"
+                    v-if="user.id !== authStore.user.id"
+                  >
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      class="h-8 text-[10px] font-bold border hover:bg-purple-50 hover:text-purple-700"
+                      @click="toggleAdminStatus(user)"
+                    >
+                      {{ user.type === 'A' ? '⬇️ Despromover' : '⬆️ Promover' }}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      class="h-8 text-[10px] font-bold"
+                      @click="toggleBlockUser(user)"
+                    >
                       {{ user.blocked ? 'Desbloquear' : 'Bloquear' }}
                     </Button>
-                    <Button size="sm" variant="destructive" class="h-8 text-[10px] font-bold" @click="confirmDeleteUser(user)">
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      class="h-8 text-[10px] font-bold"
+                      @click="confirmDeleteUser(user)"
+                    >
                       Remover
                     </Button>
                   </div>
-                  <span v-else class="text-[9px] text-slate-300 font-black uppercase">Minha Conta</span>
+                  <span v-else class="text-[9px] text-slate-300 font-black uppercase"
+                    >Minha Conta</span
+                  >
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
-        
+
         <div class="p-4 bg-slate-50/50 border-t" v-if="!isLoadingUsers && pagination.last_page > 1">
           <Pagination
             :current-page="pagination.current_page"
             :last-page="pagination.last_page"
+            :total="pagination.total"
+            :from="pagination.from"
+            :to="pagination.to"
             @page-change="fetchUsers"
           />
         </div>
@@ -196,7 +270,6 @@
     </Card>
 
     <LoadingFeedback :visible="isProcessingAction" full-screen text="A processar alteração..." />
-
   </div>
 </template>
 
@@ -225,22 +298,28 @@ const isLoadingCharts = ref(false)
 const isProcessingAction = ref(false)
 const searchQuery = ref('')
 const users = ref([])
-const stats = ref({ total_players: 0, total_multiplayer_games: 0, active_games: 0, total_revenue_coins: 0 })
+const stats = ref({
+  total_players: 0,
+  total_multiplayer_games: 0,
+  active_games: 0,
+  total_revenue_coins: 0,
+})
 const pagination = ref({ current_page: 1, last_page: 1 })
 
 const chartsData = reactive({
   purchases: { labels: [], datasets: [] },
   variants: { labels: [], datasets: [] },
-  registrations: { labels: [], datasets: [] }
+  registrations: { labels: [], datasets: [] },
 })
 
 const tabs = [
   { key: 'overview', label: 'Dashboard', icon: '📊' },
-  { key: 'users', label: 'Utilizadores', icon: '👥' }
+  { key: 'users', label: 'Utilizadores', icon: '👥' },
 ]
 
 const getAvatarUrl = (user) => {
-  if (user.photo_avatar_filename) return `http://localhost:8000/api/files/photos_avatars/${user.photo_avatar_filename}`
+  if (user.photo_avatar_filename)
+    return `http://localhost:8000/api/files/photos_avatars/${user.photo_avatar_filename}`
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(user.nickname || user.name)}&background=random`
 }
 
@@ -251,7 +330,7 @@ const fetchStatistics = async () => {
     const response = await apiStore.get('stats/summary')
     stats.value = response.data
   } catch (e) {
-    console.error("Erro estatísticas:", e)
+    console.error('Erro estatísticas:', e)
   }
 }
 
@@ -263,36 +342,42 @@ const fetchAdminCharts = async () => {
 
     // 1. Linha: Compras
     chartsData.purchases = {
-      labels: data.purchases_by_day.map(d => d.date),
-      datasets: [{
-        label: 'Total Euros',
-        data: data.purchases_by_day.map(d => d.total_euros),
-        borderColor: '#10b981',
-        backgroundColor: 'rgba(16, 185, 129, 0.1)',
-        fill: true
-      }]
+      labels: data.purchases_by_day.map((d) => d.date),
+      datasets: [
+        {
+          label: 'Total Euros',
+          data: data.purchases_by_day.map((d) => d.total_euros),
+          borderColor: '#10b981',
+          backgroundColor: 'rgba(16, 185, 129, 0.1)',
+          fill: true,
+        },
+      ],
     }
 
     // 2. Doughnut: Variantes
     chartsData.variants = {
-      labels: data.games_by_variant.map(v => `Bisca de ${v.type}`),
-      datasets: [{
-        data: data.games_by_variant.map(v => v.count),
-        backgroundColor: ['#6366f1', '#f59e0b'],
-      }]
+      labels: data.games_by_variant.map((v) => `Bisca de ${v.type}`),
+      datasets: [
+        {
+          data: data.games_by_variant.map((v) => v.count),
+          backgroundColor: ['#6366f1', '#f59e0b'],
+        },
+      ],
     }
 
     // 3. Barras: Registos
     chartsData.registrations = {
-      labels: data.user_registrations.map(r => r.month),
-      datasets: [{
-        label: 'Novos Jogadores',
-        data: data.user_registrations.map(r => r.count),
-        backgroundColor: '#6366f1'
-      }]
+      labels: data.user_registrations.map((r) => r.month),
+      datasets: [
+        {
+          label: 'Novos Jogadores',
+          data: data.user_registrations.map((r) => r.count),
+          backgroundColor: '#6366f1',
+        },
+      ],
     }
   } catch (e) {
-    console.error("Erro gráficos:", e)
+    console.error('Erro gráficos:', e)
   } finally {
     isLoadingCharts.value = false
   }
@@ -304,9 +389,13 @@ const fetchUsers = async (page = 1) => {
     const response = await apiStore.get(`admin/users?page=${page}&search=${searchQuery.value}`)
     const resData = response.data
     users.value = resData.data || []
+    const meta = resData.meta || resData
     pagination.value = {
-      current_page: resData.meta?.current_page || 1,
-      last_page: resData.meta?.last_page || 1
+      current_page: meta.current_page || 1,
+      last_page: meta.last_page || 1,
+      total: meta.total || 0,
+      from: meta.from || 0,
+      to: meta.to || 0,
     }
   } finally {
     isLoadingUsers.value = false
@@ -335,9 +424,36 @@ const confirmDeleteUser = async (user) => {
   isProcessingAction.value = true
   try {
     await apiStore.delete(`admin/users/${user.id}`)
-    users.value = users.value.filter(u => u.id !== user.id)
-    toastStore.showSuccess("Removido.")
+    users.value = users.value.filter((u) => u.id !== user.id)
+    toastStore.showSuccess('Removido.')
     fetchStatistics()
+  } finally {
+    isProcessingAction.value = false
+  }
+}
+
+const toggleAdminStatus = async (user) => {
+  const novoTipo = user.type === 'A' ? 'P' : 'A'
+  const acao = novoTipo === 'A' ? 'PROMOVER' : 'DESPROMOVER'
+
+  if (!confirm(`Tem a certeza que deseja ${acao} o utilizador ${user.name}?`)) return
+
+  isProcessingAction.value = true
+  try {
+    const payload = {
+      name: user.name,
+      email: user.email,
+      nickname: user.nickname ? user.nickname : null,
+      type: novoTipo,
+    }
+    console.log('A enviar payload:', payload)
+    await apiStore.put(`users/${user.id}`, payload)
+    user.type = novoTipo
+    toastStore.showSuccess(`Sucesso! Utilizador é agora ${novoTipo === 'A' ? 'Admin' : 'Jogador'}.`)
+  } catch (error) {
+    const msg = error.response?.data?.message || 'Erro de validação desconhecido.'
+    console.error('Erro API:', error.response?.data)
+    alert(`Erro: ${msg}`)
   } finally {
     isProcessingAction.value = false
   }
