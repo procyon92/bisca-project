@@ -1,152 +1,142 @@
 <template>
   <div class="min-h-[85vh] flex flex-col p-4 animate-in fade-in duration-500">
+    
+    <header class="text-center py-10 md:py-16 max-w-4xl mx-auto space-y-4">
+      <template v-if="!authStore.user">
+        <h1 class="text-5xl md:text-7xl font-black text-slate-900 tracking-tight">
+          Bisca <span class="text-transparent bg-clip-text bg-linear-to-r from-indigo-600 to-purple-600">DAD</span>
+        </h1>
+        <p class="text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
+          O clássico jogo de cartas português redefinido. Joga agora contra o Bot ou regista-te para desafiar a comunidade!
+        </p>
+      </template>
 
-    <div v-if="!authStore.user" class="text-center py-10 md:py-16 max-w-4xl mx-auto space-y-4">
-      <h1 class="text-5xl md:text-7xl font-black text-slate-900 tracking-tight">
-        Bisca <span class="text-transparent bg-clip-text bg-linear-to-r from-indigo-600 to-purple-600">DAD</span>
-      </h1>
-      <p class="text-xl text-slate-600 max-w-2xl mx-auto">
-        O clássico jogo de cartas português. Joga agora contra o Bot ou regista-te para desafiar amigos!
-      </p>
-    </div>
-
-    <div v-else class="text-center py-8 space-y-2">
-      <h1 class="text-3xl font-black text-slate-900">Olá, {{ authStore.user.nickname }}! 👋</h1>
-      <p class="text-slate-500">Pronto para a próxima partida?</p>
-    </div>
+      <template v-else>
+        <h1 class="text-3xl font-black text-slate-900 leading-tight">
+          {{ isAdmin ? 'Consola de Administração' : `Bom vê-lo novamente, ${authStore.user.nickname || authStore.user.name}` }}! 👋
+        </h1>
+        <p class="text-slate-500 font-medium">
+          {{ isAdmin ? 'Gira utilizadores e audite a atividade financeira da plataforma.' : 'O seu lugar na mesa está à espera.' }}
+        </p>
+      </template>
+    </header>
 
     <div class="grid gap-8 md:grid-cols-2 w-full max-w-5xl mx-auto mb-16">
-
-      <Card class="w-full shadow-lg hover:shadow-xl transition-all duration-300 border-t-4 border-t-indigo-500 bg-white relative overflow-hidden group">
-
-        <div class="absolute -right-6 -top-6 opacity-5 group-hover:opacity-10 transition-opacity rotate-12 pointer-events-none">
-           <svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-indigo-900">
-             <rect width="18" height="10" x="3" y="11" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" x2="8" y1="16" y2="16"/><line x1="16" x2="16" y1="16" y2="16"/>
-           </svg>
-        </div>
-
-        <CardHeader class="space-y-1 relative z-10">
-          <div class="flex justify-center mb-4">
-            <div class="bg-indigo-50 text-indigo-600 p-4 rounded-full shadow-sm">
-              <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
-            </div>
-          </div>
-          <CardTitle class="text-2xl font-bold text-center">Single Player</CardTitle>
-          <CardDescription class="text-center">
-            Treina contra o Bot. Sem registo necessário.
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent class="grid gap-6 pt-2 relative z-10">
-          <div class="grid grid-cols-2 gap-4">
-            <div
-              v-for="variant in variants"
-              :key="variant.value"
-              @click="selectedVariant = variant.value"
-              class="cursor-pointer border rounded-lg p-3 flex flex-col items-center gap-2 transition-all"
-              :class="selectedVariant === variant.value
-                ? 'border-indigo-600 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-600'
-                : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'"
-            >
-              <span class="text-2xl">{{ variant.icon }}</span>
-              <span class="font-bold text-sm">{{ variant.label }}</span>
-            </div>
-          </div>
-        </CardContent>
-
-        <CardFooter class="relative z-10">
-          <Button
-            class="w-full h-12 text-lg font-bold shadow-md bg-slate-900 hover:bg-slate-800 transition-all active:scale-95"
-            :disabled="isLoading"
-            @click="startSinglePlayer"
-          >
-            <span v-if="isLoading" class="animate-spin mr-2">⏳</span>
-            {{ isLoading ? 'A preparar mesa...' : 'Jogar Agora 🎮' }}
-          </Button>
-        </CardFooter>
-      </Card>
-
-      <Card class="w-full shadow-lg hover:shadow-xl transition-all duration-300 border-t-4 border-t-green-500 bg-white flex flex-col relative overflow-hidden group">
-
-        <div class="absolute -right-6 -top-6 opacity-5 group-hover:opacity-10 transition-opacity -rotate-12 pointer-events-none">
-           <svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-green-900">
-             <circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-           </svg>
-        </div>
-
-        <CardHeader class="space-y-1 relative z-10">
-          <div class="flex justify-center mb-4">
-            <div class="bg-green-50 text-green-600 p-4 rounded-full shadow-sm">
-               <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
-            </div>
-          </div>
-          <CardTitle class="text-2xl font-bold text-center">Multiplayer</CardTitle>
-          <CardDescription class="text-center">
-            Desafia jogadores reais e sobe no ranking.
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent class="flex-1 flex flex-col items-center justify-center text-center space-y-4 relative z-10">
-
-           <div v-if="!authStore.user" class="space-y-4 px-4">
-             <div class="bg-yellow-50 text-yellow-800 px-4 py-2 rounded-lg text-sm font-bold border border-yellow-200 inline-block">
-               🔒 Requer Conta
-             </div>
-             <p class="text-slate-500 text-sm">
-               Cria uma conta gratuita para acederes ao Lobby, ganhares moedas e apareceres no ranking global!
-             </p>
-           </div>
-
-           <div v-else class="space-y-2">
-              <div class="flex -space-x-2 justify-center py-2">
-                <div class="w-8 h-8 rounded-full bg-slate-200 border-2 border-white flex items-center justify-center text-xs">👤</div>
-                <div class="w-8 h-8 rounded-full bg-slate-300 border-2 border-white flex items-center justify-center text-xs">👤</div>
-                <div class="w-8 h-8 rounded-full bg-slate-400 border-2 border-white flex items-center justify-center text-[10px] font-bold text-white">+</div>
+      
+      <template v-if="!isAdmin">
+        <Card class="w-full shadow-lg hover:shadow-2xl transition-all duration-300 border-t-4 border-t-indigo-500 bg-white group">
+          <CardHeader class="space-y-1">
+            <div class="flex justify-center mb-4">
+              <div class="bg-indigo-50 text-indigo-600 p-4 rounded-full shadow-sm group-hover:scale-110 transition-transform">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="10" x="3" y="11" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/></svg>
               </div>
-              <p class="text-slate-500 text-sm">
-                Há jogadores à tua espera no Lobby.
-              </p>
-           </div>
-        </CardContent>
+            </div>
+            <CardTitle class="text-2xl font-bold text-center">Treino contra o Bot</CardTitle>
+            <CardDescription class="text-center font-medium">Joga sem moedas e sem pressão.</CardDescription>
+          </CardHeader>
+          <CardContent class="grid gap-6 pt-2">
+            <div class="grid grid-cols-2 gap-4">
+              <div v-for="variant in variants" :key="variant.value" 
+                @click="selectedVariant = variant.value"
+                class="cursor-pointer border-2 rounded-xl p-3 flex flex-col items-center gap-2 transition-all select-none"
+                :class="selectedVariant === variant.value ? 'border-indigo-600 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-100' : 'border-slate-100 hover:border-indigo-200 hover:bg-slate-50'">
+                <span class="text-2xl">{{ variant.icon }}</span>
+                <span class="font-bold text-xs uppercase tracking-widest">{{ variant.label }}</span>
+              </div>
+            </div>
+          </CardContent>
+          <CardFooter>
+            <Button class="w-full h-14 text-lg font-black bg-slate-900 hover:bg-black text-white shadow-xl transition-all active:scale-95" :disabled="isLoading" @click="startSinglePlayer">
+              {{ isLoading ? 'A PREPARAR...' : 'JOGAR AGORA 🎮' }}
+            </Button>
+          </CardFooter>
+        </Card>
 
-        <CardFooter class="relative z-10">
-          <Button
-            v-if="authStore.user"
-            class="w-full h-12 text-lg font-bold shadow-md bg-green-600 hover:bg-green-700 text-white transition-all active:scale-95"
-            @click="goToLobby"
-          >
-            Ir para o Lobby 🚀
-          </Button>
-          <div v-else class="w-full grid grid-cols-2 gap-3">
-            <Button variant="outline" @click="$router.push('/login')">Entrar</Button>
-            <Button class="bg-green-600 hover:bg-green-700 text-white" @click="$router.push('/register')">Criar Conta</Button>
-          </div>
-        </CardFooter>
-      </Card>
+        <Card class="w-full shadow-lg hover:shadow-2xl transition-all duration-300 border-t-4 border-t-emerald-500 bg-white group">
+          <CardHeader class="space-y-1">
+            <div class="flex justify-center mb-4">
+              <div class="bg-emerald-50 text-emerald-600 p-4 rounded-full shadow-sm group-hover:scale-110 transition-transform">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+              </div>
+            </div>
+            <CardTitle class="text-2xl font-bold text-center">Partida Multijogador</CardTitle>
+            <CardDescription class="text-center font-medium">Desafia humanos e domina o ranking.</CardDescription>
+          </CardHeader>
+          <CardContent class="flex flex-col items-center justify-center text-center space-y-4 px-8 min-h-[120px]">
+            <div v-if="!authStore.user" class="space-y-4">
+              <div class="bg-amber-50 text-amber-700 px-4 py-2 rounded-lg text-xs font-black border border-amber-200 inline-block uppercase tracking-tighter">🔒 Requer Autenticação</div>
+              <p class="text-slate-500 text-sm font-medium">Cria conta para aceder ao Lobby e moedas.</p>
+            </div>
+            <div v-else class="space-y-3">
+              <p class="text-emerald-700 font-bold text-sm uppercase tracking-widest animate-pulse">● Lobby Disponível</p>
+              <p class="text-slate-500 text-sm">Entra na sala para encontrar oponentes reais.</p>
+            </div>
+          </CardContent>
+          <CardFooter>
+            <Button v-if="authStore.user" class="w-full h-14 text-lg font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-xl transition-all active:scale-95" @click="goToLobby">
+              ENTRAR NO LOBBY 🚀
+            </Button>
+            <div v-else class="w-full grid grid-cols-2 gap-3">
+              <Button variant="outline" class="h-12 font-bold" @click="router.push('/login')">ENTRAR</Button>
+              <Button class="bg-emerald-600 hover:bg-emerald-700 text-white h-12 font-bold" @click="router.push('/register')">REGISTAR</Button>
+            </div>
+          </CardFooter>
+        </Card>
+      </template>
 
+      <template v-else>
+        <Card class="w-full shadow-lg hover:shadow-2xl transition-all duration-300 border-t-4 border-t-slate-900 bg-white group">
+          <CardHeader class="space-y-1">
+            <div class="flex justify-center mb-4">
+              <div class="bg-slate-100 text-slate-900 p-4 rounded-full shadow-sm group-hover:scale-110 transition-transform">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 12h6"/><path d="M12 9v6"/></svg>
+              </div>
+            </div>
+            <CardTitle class="text-2xl font-bold text-center">Gestão de Plataforma</CardTitle>
+          </CardHeader>
+          <CardFooter>
+            <Button class="w-full h-14 text-lg font-black bg-slate-900 hover:bg-black text-white shadow-xl transition-all active:scale-95" @click="router.push('/admin')">
+              ABRIR PAINEL 🛡️
+            </Button>
+          </CardFooter>
+        </Card>
+
+        <Card class="w-full shadow-lg hover:shadow-2xl transition-all duration-300 border-t-4 border-t-emerald-600 bg-white group">
+          <CardHeader class="space-y-1">
+            <div class="flex justify-center mb-4">
+              <div class="bg-emerald-50 text-emerald-600 p-4 rounded-full shadow-sm group-hover:scale-110 transition-transform">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>
+              </div>
+            </div>
+            <CardTitle class="text-2xl font-bold text-center">Auditoria do Sistema</CardTitle>
+          </CardHeader>
+          <CardContent class="grid grid-cols-1 gap-3 px-8">
+            <Button variant="outline" class="h-12 font-bold justify-between group/btn" @click="router.push('/admin/history/games')">
+              <span>📜 Histórico de Jogos</span>
+              <span class="group-hover/btn:translate-x-1 transition-transform">→</span>
+            </Button>
+            <Button variant="outline" class="h-12 font-bold justify-between group/btn" @click="router.push('/admin/history/wallet')">
+              <span>🪙 Transações</span>
+              <span class="group-hover/btn:translate-x-1 transition-transform">→</span>
+            </Button>
+          </CardContent>
+        </Card>
+      </template>
     </div>
 
-    <section v-if="!authStore.user" class="w-full max-w-3xl mx-auto px-4 pb-20">
+    <section v-if="!isAdmin" class="w-full max-w-3xl mx-auto px-4 pb-20 animate-in slide-in-from-bottom-4 duration-700">
       <div class="flex items-center justify-between mb-6">
-        <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
-          <span>🏆</span> Hall of Fame
-        </h2>
-        <Button variant="link" @click="$router.push('/leaderboard')">Ver Ranking →</Button>
+        <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2"><span>🏆</span> Hall of Fame</h2>
+        <Button variant="link" class="text-indigo-600 font-bold" @click="router.push('/leaderboard')">VER RANKING COMPLETO →</Button>
       </div>
-
-      <LeaderboardTable
-        :items="topPlayers"
-        :is-loading="isLoadingStats"
-        value-key="total_wins"
-        label="Vitórias"
-      />
+      <LeaderboardTable :items="topPlayers" :is-loading="isLoadingStats" value-key="total_wins" label="Vitórias" />
     </section>
 
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted, watch, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAPIStore } from '@/services/api'
@@ -162,57 +152,53 @@ const authStore = useAuthStore()
 const apiStore = useAPIStore()
 const gameStore = useGameStore()
 
-// Estado-
+// --- ESTADO ---
 const isLoading = ref(false)
 const isLoadingStats = ref(false)
 const topPlayers = ref([])
 const selectedVariant = ref('9')
 
+const isAdmin = computed(() => authStore.user?.type === 'A')
 const variants = [
   { value: '3', label: 'Bisca de 3', icon: '🃏' },
   { value: '9', label: 'Bisca de 9', icon: '🎴' },
 ]
 
 // --- AÇÕES ---
-
-const goToLobby = () => {
-  router.push('/lobby')
-}
+const goToLobby = () => router.push('/lobby')
 
 const startSinglePlayer = () => {
   if (isLoading.value) return
   isLoading.value = true
-
-  // 1. Garantir conexão Socket
+  
   socketService.init()
-
-  // 2. Criar Jogo Singleplayer (Funciona para Anon e Auth)
-  // O servidor cria a sala com o Bot
-  socketService.createGame({
-    type: selectedVariant.value,
-    mode: 'single'
+  socketService.createGame({ 
+    type: selectedVariant.value, 
+    mode: 'single' 
   })
 }
 
-// Redirecionar quando o jogo for criado
-watch(
-  () => gameStore.activeMultiplayerGame,
-  (newGame) => {
-    if (newGame) {
-      isLoading.value = false
-      router.push('/game')
-    }
-  }
-)
-
-// --- LOAD DATA (Stats para a Home) ---
-onMounted(() => {
-  if (!authStore.user) {
-    isLoadingStats.value = true
-    apiStore.get('leaderboard?limit=3')
-      .then(res => { topPlayers.value = res.data.data || res.data })
-      .catch(err => console.error("Erro stats home:", err))
-      .finally(() => isLoadingStats.value = false)
+// Redirecionamento automático ao confirmar jogo no servidor
+watch(() => gameStore.activeMultiplayerGame, (newGame) => {
+  if (newGame) {
+    isLoading.value = false
+    router.push('/game')
   }
 })
+
+// --- CARREGAMENTO DE ESTATÍSTICAS ---
+const fetchTopPlayers = async () => {
+  if (isAdmin.value) return
+  isLoadingStats.value = true
+  try {
+    const res = await apiStore.get('leaderboard?limit=3')
+    topPlayers.value = res.data.data || res.data
+  } catch (err) {
+    console.error("Erro estatísticas home:", err)
+  } finally {
+    isLoadingStats.value = false
+  }
+}
+
+onMounted(fetchTopPlayers)
 </script>

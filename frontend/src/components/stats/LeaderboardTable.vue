@@ -1,24 +1,22 @@
 <template>
   <div class="w-full bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-
     <div v-if="isLoading" class="p-8 flex flex-col items-center justify-center text-slate-400">
       <div class="animate-spin h-8 w-8 border-4 border-indigo-100 border-t-indigo-600 rounded-full mb-3"></div>
-      <p class="text-sm font-medium animate-pulse">A carregar ranking...</p>
+      <p class="text-sm font-medium animate-pulse">A carregar ranking global...</p>
     </div>
 
-    <div v-else-if="items.length === 0" class="p-8 text-center text-slate-400">
+    <div v-else-if="!items || items.length === 0" class="p-8 text-center text-slate-400">
       <span class="text-4xl block mb-2">📉</span>
-      <p class="text-sm">Sem dados para mostrar.</p>
+      <p class="text-sm">Ainda não existem registos para esta categoria.</p>
     </div>
 
     <div v-else class="overflow-x-auto">
       <table class="w-full text-left border-collapse">
-
-        <thead class="bg-slate-50 text-slate-500 uppercase text-xs font-bold tracking-wider border-b border-slate-100">
+        <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold tracking-wider border-b border-slate-100">
           <tr>
-            <th class="px-4 py-3 text-center w-16">#</th>
-            <th class="px-4 py-3">Jogador</th>
-            <th class="px-4 py-3 text-right">{{ label }}</th>
+            <th class="px-4 py-4 text-center w-20">Posição</th>
+            <th class="px-4 py-4">Jogador</th>
+            <th class="px-4 py-4 text-right">{{ label }}</th>
           </tr>
         </thead>
 
@@ -26,23 +24,23 @@
           <tr
             v-for="(item, index) in items"
             :key="item.id || index"
-            class="hover:bg-slate-50/80 transition-colors group"
+            class="hover:bg-indigo-50/30 transition-colors group"
             :class="{
               'bg-yellow-50/40': index === 0,
               'bg-slate-50/40': index === 1,
               'bg-orange-50/40': index === 2
             }"
           >
-            <td class="px-4 py-3 text-center">
-              <div v-if="index === 0" class="text-2xl filter drop-shadow-sm transform group-hover:scale-110 transition-transform">🥇</div>
-              <div v-else-if="index === 1" class="text-2xl filter drop-shadow-sm">🥈</div>
-              <div v-else-if="index === 2" class="text-2xl filter drop-shadow-sm">🥉</div>
-              <div v-else class="text-slate-400 font-bold text-sm">#{{ index + 1 }}</div>
+            <td class="px-4 py-4 text-center">
+              <div v-if="index === 0" class="text-2xl drop-shadow-sm transform group-hover:scale-110 transition-transform">🥇</div>
+              <div v-else-if="index === 1" class="text-2xl drop-shadow-sm">🥈</div>
+              <div v-else-if="index === 2" class="text-2xl drop-shadow-sm">🥉</div>
+              <div v-else class="text-slate-400 font-mono font-bold text-sm">#{{ index + 1 }}</div>
             </td>
 
-            <td class="px-4 py-3">
+            <td class="px-4 py-4">
               <div class="flex items-center gap-3">
-                <div class="h-8 w-8 rounded-full bg-slate-200 border border-slate-200 overflow-hidden shrink-0">
+                <div class="h-9 w-9 rounded-full bg-slate-200 border border-slate-200 overflow-hidden shrink-0 shadow-sm">
                   <img
                     :src="getAvatarUrl(item)"
                     class="w-full h-full object-cover"
@@ -51,19 +49,19 @@
                 </div>
 
                 <div class="flex flex-col">
-                  <span class="font-bold text-slate-700 text-sm truncate max-w-[150px] sm:max-w-xs">
-                    {{ item.nickname || 'Anónimo' }}
+                  <span class="font-bold text-slate-700 text-sm truncate max-w-[120px] sm:max-w-xs">
+                    {{ item.nickname || 'Jogador Anónimo' }}
                   </span>
-                  <span v-if="index === 0" class="text-[10px] text-yellow-600 font-bold leading-none">
-                    Campeão
+                  <span v-if="index === 0" class="text-[9px] text-yellow-600 font-black uppercase tracking-tighter leading-none">
+                    Mestre da Bisca
                   </span>
                 </div>
               </div>
             </td>
 
-            <td class="px-4 py-3 text-right">
-              <span class="font-mono font-bold text-slate-800 text-lg">
-                {{ formatValue(getItemValue(item)) }}
+            <td class="px-4 py-4 text-right">
+              <span class="font-mono font-black text-slate-800 text-lg">
+                {{ formatValue(item.value) }}
               </span>
             </td>
           </tr>
@@ -74,50 +72,35 @@
 </template>
 
 <script setup>
+/**
+ * G4: Tabela genérica para Leaderboards Globais.
+ */
 const props = defineProps({
-  items: {
-    type: Array,
-    default: () => []
-  },
-  isLoading: {
-    type: Boolean,
-    default: false
-  },
-  label: {
-    type: String,
-    default: 'Pontos'
-  },
-  // Chave do objeto onde está o valor (ex: 'total_wins' ou 'total_coins')
-  valueKey: {
-    type: String,
-    required: true
-  },
-  // Tipo de formatação ('number', 'coins')
-  type: {
-    type: String,
-    default: 'number'
-  }
+  items: { type: Array, default: () => [] },
+  isLoading: { type: Boolean, default: false },
+  label: { type: String, default: 'Vitórias' },
+  // Já não precisamos de valueKey obrigatória se o Controller enviar sempre 'value'
+  type: { type: String, default: 'number' }
 })
 
-// Helpers
-const getItemValue = (item) => {
-  return item[props.valueKey] ?? 0
-}
-
+// Função de formatação baseada no tipo (Vitórias ou Moedas)
 const formatValue = (val) => {
-  if (props.type === 'coins') return `${val} 💰`
-  return val
+  const numericValue = val ?? 0
+  if (props.type === 'coins') return `${numericValue} 💰`
+  return numericValue
 }
 
+// URL do Avatar (com suporte a Storage local ou UI-Avatars)
 const getAvatarUrl = (user) => {
   if (user.photo_avatar_filename) {
-    return `http://localhost:8000/storage/photos/${user.photo_avatar_filename}`
+    // Nota: Idealmente usar uma variável de ambiente para a URL do Backend
+    return `http://localhost:8000/storage/photos_avatars/${user.photo_avatar_filename}`
   }
-  const name = user.nickname || 'User'
-  return `https://ui-avatars.com/api/?name=${name}&background=random&size=64`
+  const name = user.nickname || 'U'
+  return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&size=128&bold=true`
 }
 
 const handleImageError = (e) => {
-  e.target.src = `https://ui-avatars.com/api/?name=User&background=ccc&size=64`
+  e.target.src = `https://ui-avatars.com/api/?name=User&background=cbd5e1&size=128`
 }
 </script>

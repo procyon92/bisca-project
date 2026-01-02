@@ -4,82 +4,95 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Game extends Model
 {
-    use HasFactory, SoftDeletes;
-
-    protected $table = 'games';
+    use HasFactory;
 
     /**
-     * Campos que podem ser preenchidos via create()
-     * Isto resolve o erro 500 de Mass Assignment.
+     * O projeto exige o uso de Timestamps personalizados ou manuais.
+     * Conforme o esquema, usamos 'began_at' e 'ended_at'.
+     */
+    public $timestamps = true; // Mantemos para created_at/updated_at do Laravel
+
+    /**
+     * G3/G4: Atributos preenchíveis em massa.
+     * Reflete a estrutura oficial da tabela 'games'.
      */
     protected $fillable = [
-        'type',             // '3' ou '9'
-        'player1_user_id',
-        'player2_user_id',
-        'is_draw',
-        'winner_user_id',
-        'loser_user_id',
-        'match_id',
-        'status',           // 'PE', 'PL', 'E', 'I'
-        'began_at',
-        'ended_at',
-        'total_time',
-        'player1_points',
-        'player2_points',
-        'custom'            // JSON
+        'type',            // ENUM('3', '9')
+        'status',          // ENUM('PE', 'PL', 'E', 'I')
+        'began_at',        // Início do jogo
+        'ended_at',        // Fim do jogo
+        'player1_user_id', // Criador/Jogador 1
+        'player2_user_id', // Adversário/Jogador 2
+        'winner_user_id',  // ID do vencedor
+        'loser_user_id',   // ID do derrotado
+        'player1_points',  // Pontos do P1 (0-120)
+        'player2_points',  // Pontos do P2 (0-120)
+        'total_time',      // Duração em segundos
+        'match_id',        // Associado a uma partida (opcional)
+        'custom',          // JSON para dados extra
+        'is_draw',         // Booleano para empates
     ];
 
     /**
-     * Casts para garantir tipos corretos
+     * Conversão de tipos (Casts) para garantir integridade.
      */
-    protected $casts = [
-        'began_at' => 'datetime',
-        'ended_at' => 'datetime',
-        'is_draw' => 'boolean',
-        'custom' => 'array',
-        'total_time' => 'float',
-    ];
+    protected function casts(): array
+    {
+        return [
+            'began_at' => 'datetime',
+            'ended_at' => 'datetime',
+            'player1_points' => 'integer',
+            'player2_points' => 'integer',
+            'total_time' => 'float',
+            'is_draw' => 'boolean',
+            'custom' => 'array',
+        ];
+    }
 
-    // --- RELAÇÕES ---
+    // --- RELACIONAMENTOS ---
 
+    /**
+     * G4/G5: Relacionamentos com Users.
+     * Usamos withTrashed() para preservar o histórico se a conta for apagada.
+     */
     public function player1(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'player1_user_id');
+        return $this->belongsTo(User::class, 'player1_user_id')->withTrashed();
     }
 
     public function player2(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'player2_user_id');
+        return $this->belongsTo(User::class, 'player2_user_id')->withTrashed();
     }
 
     public function winner(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'winner_user_id');
+        return $this->belongsTo(User::class, 'winner_user_id')->withTrashed();
     }
 
-    public function match(): BelongsTo
+    public function loser(): BelongsTo
     {
-        // Certifica-te que o model 'GameMatch' existe na pasta Models.
-        // Se o ficheiro se chamar apenas 'Match.php', altera aqui para Match::class
+        return $this->belongsTo(User::class, 'loser_user_id')->withTrashed();
+    }
+
+    /**
+     * Relação com a Partida (Match).
+     */
+    public function gameMatch(): BelongsTo
+    {
         return $this->belongsTo(GameMatch::class, 'match_id');
     }
 
-    // --- SCOPES ---
-
-    public function scopeMultiplayer($query)
+    /**
+     * G2: Transações financeiras geradas por este jogo.
+     */
+    public function transactions(): HasMany
     {
-        return $query->whereNotNull('player1_user_id')
-            ->whereNotNull('player2_user_id');
-    }
-
-    public function scopeEnded($query)
-    {
-        return $query->where('status', 'Ended')
-            ->orWhere('status', 'E'); // Compatibilidade extra
+        return $this->hasMany(CoinTransaction::class, 'game_id');
     }
 }

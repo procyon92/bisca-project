@@ -3,159 +3,190 @@ import { useAuthStore } from '@/stores/auth'
 import { useGameStore } from '@/stores/game'
 import { useToastStore } from '@/stores/toast'
 
-// Adjust if your Node server runs on a different port
-const SERVER_URL = 'http://localhost:8080'
+const SERVER_URL = import.meta.env.VITE_WS_URL || 'http://localhost:8080'
 
+/**
+ * G3/G4: Serviço central de WebSockets.
+ * Gere a comunicação bidirecional entre o cliente Vue e o servidor Node.js.
+ */
 class SocketService {
   constructor() {
     this.socket = null
+    this.authStore = null
+    this.gameStore = null
+    this.toastStore = null
   }
 
-  // --- 1. INITIALIZATION ---
+  // --- 1. INICIALIZAÇÃO E LISTENERS ---
+
   init() {
-    const authStore = useAuthStore()
-    const gameStore = useGameStore()
-    const toastStore = useToastStore()
+    this.authStore = useAuthStore()
+    this.gameStore = useGameStore()
+    this.toastStore = useToastStore()
 
-    if (this.socket) return // Prevent multiple connections
+    if (this.socket) return
 
-    console.log('🔌 Connecting to WebSocket Server...')
+    // Prepara o token (se existir) para autenticação no Node.js
+    const token = localStorage.getItem('token') || null
 
     this.socket = io(SERVER_URL, {
       transports: ['websocket'],
-      reconnectionAttempts: 5,
-      autoConnect: true
+      reconnectionAttempts: 10,
+      autoConnect: true,
+      auth: {
+        token: token // Envia o token no handshake inicial
+      }
     })
 
-    // --- CONNECTION EVENTS ---
+    // --- EVENTOS DE LIGAÇÃO ---
 
     this.socket.on('connect', () => {
-      console.log('✅ Socket Connected! ID:', this.socket.id)
-
-      // Identify the user immediately upon connection
-      if (authStore.user) {
-        this.socket.emit('join', {
-          id: authStore.user.id,
-          name: authStore.user.name,
-          nickname: authStore.user.nickname,
-          photo: authStore.user.photo_avatar_filename
-        })
-      }
-
-      // Refresh Lobby
+      console.log('🔌 Ligado ao servidor:', this.socket.id)
+      this.identifyUser()
       this.emitGetGames()
     })
 
-    this.socket.on('disconnect', (reason) => {
-      console.warn('❌ Socket Disconnected:', reason)
+    this.socket.on('reconnect', () => {
+      console.log('🔄 Relidago ao servidor')
+      this.identifyUser()
     })
 
-    this.socket.on('connect_error', (err) => {
-      console.error('Socket Connection Error:', err)
-      // Only show toast if it's not a manual disconnect
-      if (this.socket?.active) {
-        toastStore.showError('Erro de conexão ao servidor de jogo.')
+    this.socket.on('connect_error', (error) => {
+      console.error('❌ Erro de ligação:', error.message)
+      if (error.message === 'unauthorized') {
+        this.toastStore.showError('Sessão expirada. Por favor, faça login novamente.')
+        // Opcional: logout automático aqui
+      } else if (this.socket?.active === false) {
+        // Apenas mostra erro se não estiver a tentar reconectar
+        // this.toastStore.showError('Ligação ao servidor perdida.')
       }
     })
 
-    // --- LOBBY EVENTS ---
+    // --- LOBBY & SALAS ---
 
-    this.socket.on('games', (gamesList) => {
-      gameStore.multiplayerGames = gamesList
+    this.socket.on('games', (list) => {
+      this.gameStore.multiplayerGames = list
     })
 
-    // --- GAMEPLAY EVENTS ---
+    this.socket.on('game-created', (game) => {
+      this.gameStore.activeMultiplayerGame = game
+    })
+
+    // --- CICLO DE JOGO (G3/G4) ---
 
     this.socket.on('game-start', (game) => {
-      console.log('🚀 Game Started!', game)
-      gameStore.activeMultiplayerGame = game
-      toastStore.showSuccess('O jogo começou!')
+      // Usa a Action centralizada para garantir consistência
+      this.gameStore.updateGame(game)
+
+      const isSingle = game.mode === 'single'
+      console.log(isSingle ? '🎮 Jogo Singleplayer iniciado!' : '⚔️ Jogo Multiplayer iniciado!')
     })
 
-    // Main Game Loop Update (Cards, Turn, Points)
     this.socket.on('game-update', (game) => {
-      gameStore.activeMultiplayerGame = game
-    })
+      // Só atualiza se for o jogo ativo na store
+      if (this.gameStore.activeMultiplayerGame?.id === game.id) {
 
-    // Game Ended (Win/Loss/Draw)
-    this.socket.on('game-ended', (results) => {
-      console.log('🏁 Game Ended', results)
-      gameStore.handleGameEnd(results)
-    })
+        // CORREÇÃO CRÍTICA: Passamos o objeto completo para a store.
+        // A store agora trata do 'turnDeadline', 'stakeTurnPlayerId', etc.
+        this.gameStore.updateGame(game)
 
-    // --- MATCH NEGOTIATION EVENTS (Stake & Ready) ---
-
-    // Opponent proposed a stake raise
-    this.socket.on('stake-proposed', (payload) => {
-      // payload: { proposedBy, amount }
-      gameStore.incomingStakeProposal = payload
-      toastStore.showInfo(`O oponente propôs subir a aposta para ${payload.amount} moedas.`)
-    })
-
-    this.socket.on('stake-updated', (newStake) => {
-      // Stake accepted and updated
-      if (gameStore.activeMultiplayerGame) {
-        gameStore.activeMultiplayerGame.stake = newStake
+        // Limpa estados temporários de proposta se já foi resolvida
+        if (!game.pendingStake) {
+          this.gameStore.incomingStakeProposal = null
+        }
       }
-      gameStore.incomingStakeProposal = null // Clear modal
-      toastStore.showSuccess(`Aposta atualizada para ${newStake} moedas!`)
     })
 
-    // --- ERRORS ---
-    this.socket.on('game-error', (message) => {
-      console.error('Game Error:', message)
-      toastStore.showError(message)
+    /**
+     * G3: Receber uma proposta de aumento do oponente.
+     */
+    this.socket.on('stake-proposal', (data) => {
+      this.gameStore.incomingStakeProposal = data
+      this.toastStore.showInfo(`${data.proposer} propôs aumentar a aposta para ${data.amount}!`)
+    })
+
+    /**
+     * G4: Fim de Jogo.
+     * Recebe o objeto completo e deixa a Store processar a lógica de vitória/derrota.
+     */
+    this.socket.on('game-over', (game) => {
+      if (this.gameStore.activeMultiplayerGame?.id !== game.id) return
+
+      // Passamos o objeto 'game' diretamente. A Store handleGameEnd foi atualizada para lidar com isso.
+      this.gameStore.handleGameEnd(game)
+    })
+
+    this.socket.on('game-error', (msg) => {
+      this.toastStore.showError(msg)
     })
   }
 
-  // --- 2. ACTIONS (Client -> Server) ---
+  // --- 2. MÉTODOS DE EMISSÃO (SENDERS) ---
 
-  // LOBBY
+  identifyUser() {
+    const user = this.authStore?.user
+    const payload = user
+      ? { id: user.id, nickname: user.nickname, type: user.type }
+      : { id: `anon-${this.socket.id}`, nickname: 'Convidado', type: 'P' }
+
+    this.socket.emit('join', payload)
+  }
+
   emitGetGames() {
     this.socket?.emit('get-games')
   }
 
   createGame(options) {
-    // options: { type: '3'|'9', mode: 'single'|'multi', match: boolean }
-    if (!this.socket) return
-    this.socket.emit('create-game', options)
+    if (!this.socket?.connected) {
+        this.toastStore.showError('Sem ligação ao servidor de jogo.')
+        return
+    }
+
+    const payload = {
+      ...options,
+      mode: options.mode || 'multi',
+      isMatch: !!options.isMatch,
+      stake: options.isMatch ? (options.stake || 3) : 2,
+    }
+    this.socket.emit('create-game', payload)
   }
 
   joinGame(gameId) {
-    if (!this.socket) return
+    if (!this.socket?.connected) return
     this.socket.emit('join-game', gameId)
   }
 
-  cancelGame(gameId) {
-    if (!this.socket) return
-    this.socket.emit('cancel-game', gameId)
-    useGameStore().activeMultiplayerGame = null
-  }
-
-  // GAMEPLAY
-  playCard(gameId, card) {
-    if (!this.socket) return
-    this.socket.emit('play-card', gameId, card)
-  }
-
-  // MATCH SETUP (Negotiation)
   proposeStake(gameId, amount) {
-    if (!this.socket) return
-    this.socket.emit('propose-stake', { gameId, amount })
+    this.socket?.emit('propose-stake', { gameId, amount })
   }
 
   answerProposal(gameId, accepted) {
-    if (!this.socket) return
-    // accepted: true (accept) | false (reject)
-    this.socket.emit('answer-proposal', { gameId, accepted })
+    this.socket?.emit('answer-stake-proposal', { gameId, accepted })
   }
 
-  playerReady(gameId) {
-    if (!this.socket) return
-    this.socket.emit('player-ready', gameId)
+  emitReady(gameId) {
+    this.socket?.emit('player-ready', { gameId })
   }
 
-  // UTILS
+  playCard(gameId, cardId) {
+    this.socket?.emit('play-card', { gameId, cardId })
+  }
+
+  cancelGame(gameId) {
+    if (this.socket?.connected) {
+      this.socket.emit('cancel-game', gameId);
+    }
+  }
+
+  /**
+   * Desistir do jogo (Derrota imediata).
+   */
+  resignGame(gameId) {
+    if (this.socket?.connected) {
+        this.socket.emit('resign-game', gameId)
+    }
+  }
+
   disconnect() {
     if (this.socket) {
       this.socket.disconnect()

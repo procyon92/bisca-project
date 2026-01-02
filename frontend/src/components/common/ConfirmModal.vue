@@ -2,17 +2,17 @@
   <Transition name="fade">
     <div
       v-if="isOpen"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
+      class="fixed inset-0 z-100 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
       @click.self="handleCancel"
     >
       <div
-        class="w-full max-w-md bg-white rounded-xl shadow-2xl overflow-hidden transform transition-all animate-in zoom-in-95 duration-200 border-2"
-        :class="isDanger ? 'border-red-100' : 'border-slate-100'"
+        class="w-full max-w-md bg-white rounded-xl shadow-2xl overflow-hidden transform transition-all border-2"
+        :class="isDanger ? 'border-red-100' : 'border-indigo-50'"
       >
         <div class="p-6 text-center">
           <div
             class="mx-auto flex h-14 w-14 items-center justify-center rounded-full mb-4"
-            :class="isDanger ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-indigo-600'"
+            :class="isDanger ? 'bg-red-50 text-red-600' : 'bg-indigo-50 text-indigo-600'"
           >
             <svg v-if="isDanger" xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 9v4"/><path d="M12 17h.01"/>
@@ -27,7 +27,7 @@
             {{ title }}
           </h3>
 
-          <p class="text-sm text-slate-500 leading-relaxed">
+          <p class="text-sm text-slate-500 leading-relaxed px-4">
             {{ message }}
           </p>
         </div>
@@ -43,7 +43,7 @@
           <button
             @click="handleConfirm"
             class="flex-1 px-4 py-2.5 font-bold rounded-lg text-white shadow-md transition-transform active:scale-95 text-sm"
-            :class="isDanger ? 'bg-red-600 hover:bg-red-700' : 'bg-slate-900 hover:bg-slate-800'"
+            :class="isDanger ? 'bg-red-600 hover:bg-red-700' : 'bg-indigo-600 hover:bg-indigo-500'"
           >
             {{ confirmText }}
           </button>
@@ -54,6 +54,10 @@
 </template>
 
 <script setup>
+/**
+ * NF5: Componente de confirmação modal para garantir que ações
+ * irreversíveis não sejam feitas por engano.
+ */
 defineProps({
   isOpen: {
     type: Boolean,
@@ -89,15 +93,14 @@ const handleCancel = () => {
 
 const handleConfirm = () => {
   emit('confirm')
-  // Nota: Não fechamos automaticamente aqui para permitir lógica async no pai (loading states)
-  // O pai deve mudar isOpen para false quando terminar.
 }
 </script>
 
 <style scoped>
+/* NF4: Transição suave para evitar saltos visuais bruscos */
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.2s ease;
+  transition: opacity 0.25s ease;
 }
 
 .fade-enter-from,

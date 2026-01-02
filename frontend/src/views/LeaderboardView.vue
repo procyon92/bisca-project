@@ -1,42 +1,65 @@
 <template>
-  <div class="container mx-auto p-4 md:p-6 max-w-4xl min-h-[80vh] flex flex-col">
-
+  <div class="container mx-auto p-4 md:p-6 max-w-5xl min-h-[80vh] flex flex-col font-sans">
     <div class="text-center mb-10 space-y-2 animate-in fade-in slide-in-from-top-4 duration-500">
       <h1 class="text-4xl font-extrabold text-slate-900 flex items-center justify-center gap-3">
         <span class="text-5xl filter drop-shadow-md">🏆</span> Hall of Fame
       </h1>
-      <p class="text-slate-500 text-lg">Os mestres da Bisca ordenados pela sua glória.</p>
+      <p class="text-slate-500 text-lg font-medium">
+        Os mestres da Bisca ordenados pela sua glória e perícia.
+      </p>
     </div>
 
-    <Card class="shadow-xl border-t-4 border-t-indigo-600 bg-white flex-1 flex flex-col">
+    <div class="flex justify-center mb-6 gap-2">
+      <button
+        v-for="variant in ['all', '3', '9']"
+        :key="variant"
+        @click="currentVariant = variant"
+        class="px-4 py-2 text-xs font-bold rounded-full border transition-all"
+        :class="
+          currentVariant === variant
+            ? 'bg-slate-900 text-white'
+            : 'bg-white text-slate-600 hover:bg-slate-50'
+        "
+      >
+        {{ variant === 'all' ? 'Todas as Variantes' : `Bisca de ${variant}` }}
+      </button>
+    </div>
 
-      <CardHeader class="border-b border-slate-100">
+    <Card
+      class="shadow-xl border-t-4 border-t-indigo-600 bg-white flex-1 flex flex-col overflow-hidden"
+    >
+      <CardHeader class="border-b border-slate-100 bg-slate-50/50">
         <div class="flex flex-col md:flex-row items-center justify-between gap-4">
-
           <div>
-            <CardTitle class="text-2xl font-bold text-slate-800">Classificação Global</CardTitle>
-            <CardDescription>Top Jogadores</CardDescription>
+            <CardTitle class="text-2xl font-bold text-slate-800 tracking-tight">
+              {{ activeTabConfig.label }}
+            </CardTitle>
+            <CardDescription class="font-bold text-[10px] uppercase text-slate-400 tracking-widest">
+              Atualizado em tempo real
+            </CardDescription>
           </div>
 
-          <div class="flex p-1 bg-slate-100 rounded-lg shadow-inner">
+          <div
+            class="flex p-1 bg-slate-100 rounded-lg shadow-inner border border-slate-200 overflow-x-auto"
+          >
             <button
               v-for="tab in tabs"
               :key="tab.key"
               @click="currentTab = tab.key"
-              class="px-4 py-2 text-sm font-bold rounded-md transition-all duration-200"
-              :class="currentTab === tab.key
-                ? 'bg-white text-indigo-600 shadow-sm scale-105'
-                : 'text-slate-500 hover:text-slate-700'"
+              class="px-4 py-2 text-xs font-black rounded-md transition-all duration-300 uppercase whitespace-nowrap"
+              :class="
+                currentTab === tab.key
+                  ? 'bg-white text-indigo-600 shadow-sm scale-105'
+                  : 'text-slate-500 hover:text-slate-700'
+              "
             >
-              {{ tab.label }}
+              {{ tab.tabLabel }}
             </button>
           </div>
-
         </div>
       </CardHeader>
 
-      <CardContent class="p-0 flex-1">
-
+      <CardContent class="p-0 flex-1 relative min-h-[400px]">
         <LeaderboardTable
           :items="leaderboardData"
           :is-loading="isLoading"
@@ -44,10 +67,17 @@
           :value-key="activeTabConfig.valueKey"
           :type="activeTabConfig.format"
         />
-
       </CardContent>
-    </Card>
 
+      <CardFooter class="bg-slate-50 border-t border-slate-100 p-4 justify-between items-center">
+        <p class="text-[10px] text-slate-400 font-bold uppercase italic">
+          * Em caso de empate, prevalece o registo mais antigo.
+        </p>
+        <span class="text-[10px] font-black text-indigo-400 bg-indigo-50 px-2 py-1 rounded">
+          Total de Jogadores: {{ totalPlayersCount }}
+        </span>
+      </CardFooter>
+    </Card>
   </div>
 </template>
 
@@ -55,65 +85,91 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useAPIStore } from '@/services/api'
 import LeaderboardTable from '@/components/stats/LeaderboardTable.vue'
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
-
-
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from '@/components/ui/card'
 
 const apiStore = useAPIStore()
 
 // --- ESTADO ---
 const isLoading = ref(true)
 const leaderboardData = ref([])
-const currentTab = ref('wins') // Default tab
+const currentTab = ref('wins')
+const currentVariant = ref('all')
+const totalPlayersCount = ref(0)
 
-// --- CONFIGURAÇÃO DAS TABS ---
+// --- CONFIGURAÇÃO (G4 - Inclusão de Capotes e Bandeiras) ---
 const tabs = [
   {
     key: 'wins',
-    label: 'Vitórias',
-    columnLabel: 'Vitórias',
-    valueKey: 'total_wins', // Campo que vem da API
-    format: 'number'
+    tabLabel: 'Vitórias',
+    label: 'Ranking de Vitórias',
+    columnLabel: 'Jogos Ganhos',
+    valueKey: 'total_wins',
+    format: 'number',
+  },
+  {
+    key: 'capotes',
+    tabLabel: 'Capotes',
+    label: 'Mestres do Capote (91-119 pts)',
+    columnLabel: 'Total Capotes',
+    valueKey: 'total_capotes',
+    format: 'number',
+  },
+  {
+    key: 'bandeiras',
+    tabLabel: 'Bandeiras',
+    label: 'Reis da Bandeira (120 pts)',
+    columnLabel: 'Total Bandeiras',
+    valueKey: 'total_bandeiras',
+    format: 'number',
   },
   {
     key: 'coins',
-    label: 'Mais Ricos',
-    columnLabel: 'Fortuna',
-    valueKey: 'total_coins', // Campo que vem da API (ou coins_balance)
-    format: 'coins'
-  }
+    tabLabel: 'Fortuna',
+    label: 'Top Milionários',
+    columnLabel: 'Saldo de Moedas',
+    valueKey: 'coins_balance',
+    format: 'coins',
+  },
 ]
 
-// Computed para aceder facilmente à config da tab ativa
 const activeTabConfig = computed(() => {
-  return tabs.find(t => t.key === currentTab.value) || tabs[0]
+  return tabs.find((t) => t.key === currentTab.value) || tabs[0]
 })
 
-// --- API ---
+// --- LÓGICA DE DADOS ---
 const fetchLeaderboard = async () => {
   isLoading.value = true
-  leaderboardData.value = []
-
   try {
-    // Endpoint: GET /api/leaderboard?type=wins OU ?type=coins
-    const response = await apiStore.get(`leaderboard?type=${currentTab.value}`)
+    // API Call com filtros de tipo e variante
+    const params = new URLSearchParams({
+      type: currentTab.value,
+      variant: currentVariant.value,
+    })
 
-    // Assumimos que a API devolve { data: [...] }
-    leaderboardData.value = response.data.data || response.data
+    const response = await apiStore.get(`leaderboard?${params.toString()}`)
+    leaderboardData.value = response.data.data
 
+    // G6: Obter contagem global de jogadores (anónimo)
+    const stats = await apiStore.get('stats/summary')
+    totalPlayersCount.value = stats.data.total_players
   } catch (error) {
-    console.error("Erro ao carregar leaderboard:", error)
+    console.error('Erro ao carregar dados:', error)
   } finally {
     isLoading.value = false
   }
 }
 
-// Recarregar quando a tab muda
-watch(currentTab, () => {
+// NF5: Usabilidade - Reagir a filtros sem reload
+watch([currentTab, currentVariant], () => {
   fetchLeaderboard()
 })
 
-onMounted(() => {
-  fetchLeaderboard()
-})
+onMounted(fetchLeaderboard)
 </script>

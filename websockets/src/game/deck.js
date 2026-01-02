@@ -1,60 +1,89 @@
 /**
- * Definição das regras base do baralho de Bisca.
- * O baralho tem 40 cartas (sem 8, 9, 10).
+ * Definição das regras base do baralho de Bisca (40 cartas).
  */
 
-const SUITS = ["Copas", "Ouros", "Espadas", "Paus"];
+// Mapeamento para os nomes dos ficheiros de imagem (ex: c1.png, p11.png)
+const SUIT_MAP = {
+    "Copas": "c",
+    "Ouros": "o",
+    "Espadas": "e",
+    "Paus": "p"
+};
 
-// Ranks ordenados por poder (do mais fraco para o mais forte).
-// Ordem de Poder: 2, 3, 4, 5, 6, Q, J, K, 7, A
-// Nota: Valete (J) vale 3 pts e Dama (Q) vale 2 pts, logo J > Q em poder.
-const RANKS = ["2", "3", "4", "5", "6", "Q", "J", "K", "7", "A"];
+const RANK_MAP = {
+    "A": "1",
+    "7": "7",
+    "K": "13",
+    "J": "11",
+    "Q": "12",
+    "6": "6",
+    "5": "5",
+    "4": "4",
+    "3": "3",
+    "2": "2"
+};
 
-// Valores em pontos de cada carta 
-const VALUES = {
-  A: 11,
-  "7": 10,
-  K: 4,
-  J: 3,
-  Q: 2,
+export const SUITS = ["Copas", "Ouros", "Espadas", "Paus"];
+
+/**
+ * Hierarquia oficial de poder (índice maior = ganha vaza):
+ * 2, 3, 4, 5, 6, Q, J, K, 7, A
+ */
+export const RANKS = ["2", "3", "4", "5", "6", "Q", "J", "K", "7", "A"];
+
+/**
+ * Valor em pontos de cada carta para a contagem final (total 120 pontos)
+ */
+export const VALUES = {
+    "A": 11,
+    "7": 10,
+    "K": 4,
+    "J": 3,
+    "Q": 2
 };
 
 /**
- * Cria um novo baralho de 40 cartas ordenado.
- * @returns {Array} Array de objetos de cartas.
+ * Cria um novo baralho de 40 cartas com IDs compatíveis com o frontend.
  */
 export const createDeck = () => {
-  let deck = [];
-  for (let suit of SUITS) {
-    for (let rank of RANKS) {
-      deck.push({
-        rank,
-        suit,
-        value: VALUES[rank] || 0, // Cartas 2-6 valem 0 pontos 
-        id: `${rank}-${suit}`,    // ID único para uso no frontend (v-for keys)
-      });
-    }
-  }
-  return deck;
+    const deck = [];
+    
+    SUITS.forEach(suit => {
+        RANKS.forEach(rank => {
+            const suitCode = SUIT_MAP[suit];
+            const rankCode = RANK_MAP[rank];
+            const cardCode = `${suitCode}${rankCode}`;
+
+            deck.push({
+                id: cardCode,       // Ex: 'c1'
+                code: cardCode,     // Ex: 'c1'
+                rank: rank,         // Ex: 'A'
+                suit: suit,         // Ex: 'Copas'
+                value: VALUES[rank] || 0,
+                power: RANKS.indexOf(rank) // O peso da carta na hierarquia
+            });
+        });
+    });
+    
+    return deck;
 };
 
 /**
- * Baralha o array de cartas usando o algoritmo Fisher-Yates.
- * @param {Array} deck - O baralho a baralhar.
- * @returns {Array} O baralho baralhado.
+ * Baralha as cartas usando o algoritmo Fisher-Yates.
  */
 export const shuffleDeck = (deck) => {
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
-  return deck;
+    const shuffled = [...deck];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return shuffled;
 };
 
 /**
- * Retorna o valor numérico de poder da carta para comparações.
- * Quanto maior o índice, mais forte a carta.
- * @param {String} rank - O rank da carta (ex: "A", "7", "K").
- * @returns {Number} Índice de poder.
+ * Retorna o peso de uma carta para comparação de vazas.
  */
-export const getCardPower = (rank) => RANKS.indexOf(rank);
+export const getCardPower = (rank) => {
+    const power = RANKS.indexOf(String(rank));
+    return power === -1 ? 0 : power;
+};

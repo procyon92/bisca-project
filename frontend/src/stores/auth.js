@@ -1,50 +1,47 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import axios from 'axios'
-import socketService from '@/services/socket' // Importar o serviço, não uma store
+import socketService from '@/services/socket'
 
+/**
+ * G1: Gestão de autenticação, perfil e sessão.
+ * G2: Monitorização do saldo de moedas em tempo real.
+ */
 export const useAuthStore = defineStore('auth', () => {
 
-  const API_URL = 'http://localhost:8000/api'
+  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
 
-  // --- ESTADO ---
-  // Tenta recuperar do localStorage ao iniciar
+  // --- ESTADO (NF8: Persistência local) ---
   const user = ref(localStorage.getItem('user') ? JSON.parse(localStorage.getItem('user')) : null)
   const token = ref(localStorage.getItem('token') || null)
 
   // --- GETTERS ---
   const isLoggedIn = computed(() => !!token.value)
   const isAdmin = computed(() => user.value?.type === 'A')
-  const userPhoto = computed(() => {
-    if (user.value?.photo_avatar_filename) {
-      return `http://localhost:8000/storage/photos/${user.value.photo_avatar_filename}`
-    }
-    return null
-  })
+
+  // G2: Apenas jogadores têm saldo de moedas (Administradores não jogam)
+  const coins = computed(() => user.value?.coins_balance ?? 0)
 
   // --- AÇÕES ---
 
-  // 1. LOGIN
+  /**
+   * G1: Efetua o login e inicializa os serviços dependentes (Sockets).
+   */
   async function login(credentials) {
     try {
-      // Usamos axios direto aqui para evitar dependência circular com apiStore
       const response = await axios.post(`${API_URL}/login`, credentials)
 
       const accessToken = response.data.access_token
       const userData = response.data.user
 
-      // Atualizar Estado
+      // Atualizar Estado e Persistir (NF7: Segurança)
       token.value = accessToken
       user.value = userData
-
-      // Persistir
       localStorage.setItem('token', accessToken)
       localStorage.setItem('user', JSON.stringify(userData))
 
-      // Configurar Header Global do Axios para pedidos futuros
+      // Configurar Axios e Sockets (NF2/NF9)
       axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`
-
-      // Ligar Socket
       socketService.init()
 
       return true
@@ -54,72 +51,94 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // 2. LOGOUT
+  /**
+   * G1: Registo de novo utilizador.
+   * ADICIONADO: Corrige o erro 404 apontando para /register em vez de /users.
+   */
+  async function register(credentials) {
+    try {
+      // CORREÇÃO AQUI: Usar /register conforme definido no api.php
+      const response = await axios.post(`${API_URL}/register`, credentials)
+      
+      // Se a API fizer auto-login após registo (devolver token), configuramos a sessão:
+      if (response.data.access_token) {
+        const accessToken = response.data.access_token
+        const userData = response.data.user
+        
+        token.value = accessToken
+        user.value = userData
+        localStorage.setItem('token', accessToken)
+        localStorage.setItem('user', JSON.stringify(userData))
+        
+        axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`
+        socketService.init()
+      }
+      
+      return response.data
+    } catch (error) {
+      console.error('Erro no Registo:', error)
+      throw error
+    }
+  }
+
+  /**
+   * G1: Encerra a sessão de forma limpa no cliente e no servidor.
+   */
   async function logout() {
     try {
       if (token.value) {
-        // Tentar avisar o servidor, mas limpar localmente mesmo que falhe
         await axios.post(`${API_URL}/logout`, {}, {
           headers: { Authorization: `Bearer ${token.value}` }
         })
       }
     } catch (error) {
-      console.warn('Erro ao fazer logout na API (token pode já estar inválido)', error)
+      console.warn('Sessão expirada ou token inválido no servidor.')
     } finally {
-      // Limpar tudo localmente
+      // Limpeza Total (NF7)
       token.value = null
       user.value = null
-
       localStorage.removeItem('token')
       localStorage.removeItem('user')
-
       delete axios.defaults.headers.common['Authorization']
 
-      // Desligar Socket
+      // Notificar serviço de Sockets
       socketService.disconnect()
     }
   }
 
-  // 3. CHECK AUTH (Restaurar Sessão)
+  /**
+   * G1/G2: Verifica a validade da sessão e atualiza o perfil/moedas.
+   * Deve ser chamado no router ou na inicialização do App.vue.
+   */
   async function checkAuth() {
     if (!token.value) return
 
     try {
-      // Configurar header temporariamente para este pedido
       const response = await axios.get(`${API_URL}/users/me`, {
         headers: { Authorization: `Bearer ${token.value}` }
       })
 
-      // Atualizar dados com a versão fresca do servidor
       user.value = response.data.data || response.data
       localStorage.setItem('user', JSON.stringify(user.value))
 
-      // Garantir que o socket está ligado
-      socketService.init()
+      // Garantir ligação ao Socket após refresh de página (NF8)
+      if (isLoggedIn.value) {
+        socketService.init()
+      }
 
     } catch (error) {
-      // Se der 401 (Unauthorized), o token expirou
-      if (error.response && error.response.status === 401) {
-        console.warn('Sessão expirada. A fazer logout...')
+      if (error.response?.status === 401) {
         await logout()
-        // O router guard encarrega-se de redirecionar para o login
       }
     }
   }
 
-  // 4. ATUALIZAR MOEDAS/DADOS (Sem login completo)
-  // Útil após compras ou fim de jogo
+  /**
+   * G2: Atalho para atualizar apenas os dados do utilizador (Moedas/Avatar).
+   * Chamado após transações de moedas ou fim de jogo.
+   */
   async function refreshUser() {
-    if (!token.value) return
-    try {
-      const response = await axios.get(`${API_URL}/users/me`, {
-         headers: { Authorization: `Bearer ${token.value}` }
-      })
-      user.value = response.data.data || response.data
-      localStorage.setItem('user', JSON.stringify(user.value))
-    } catch (error) {
-      console.error('Erro ao atualizar dados do utilizador:', error)
-    }
+    return checkAuth()
   }
 
   return {
@@ -127,8 +146,9 @@ export const useAuthStore = defineStore('auth', () => {
     token,
     isLoggedIn,
     isAdmin,
-    userPhoto,
+    coins,
     login,
+    register, // <--- NÃO ESQUECER DE EXPORTAR AQUI
     logout,
     checkAuth,
     refreshUser

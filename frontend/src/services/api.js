@@ -2,11 +2,15 @@ import { defineStore } from 'pinia'
 import axios from 'axios'
 import { useAuthStore } from '@/stores/auth'
 
+/**
+ * NF2: Implementação de cliente para o servidor RESTful API.
+ * Centraliza a configuração do Axios para garantir consistência em todos os pedidos (NF3).
+ */
 export const useAPIStore = defineStore('api', {
   state: () => ({
-    // Instância Axios configurada centralmente
+    // NF8: Base URL configurada para o servidor da escola ou ambiente local
     axiosInstance: axios.create({
-      baseURL: 'http://localhost:8000/api', // Ajusta se usares .env: import.meta.env.VITE_API_URL
+      baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000/api',
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json'
@@ -16,20 +20,36 @@ export const useAPIStore = defineStore('api', {
   }),
 
   actions: {
-    // Helper interno para injetar o token antes de cada pedido
-    _setupHeaders() {
-      const authStore = useAuthStore()
-      if (authStore.token) {
-        this.axiosInstance.defaults.headers.common['Authorization'] = `Bearer ${authStore.token}`
-      } else {
-        delete this.axiosInstance.defaults.headers.common['Authorization']
-      }
+    /**
+     * NF7: Configuração de Intercetores de Segurança.
+     * Injeta automaticamente o Bearer Token em todos os pedidos e lida com erros 401.
+     */
+    setupInterceptors() {
+      // Pedidos: Injetar Token
+      this.axiosInstance.interceptors.request.use((config) => {
+        const authStore = useAuthStore()
+        if (authStore.token) {
+          config.headers.Authorization = `Bearer ${authStore.token}`
+        }
+        return config
+      })
+
+      // Respostas: Lidar com expiração de sessão
+      this.axiosInstance.interceptors.response.use(
+        (response) => response,
+        (error) => {
+          if (error.response?.status === 401) {
+            const authStore = useAuthStore()
+            authStore.clearSession() // Limpa estado local se o token for inválido
+          }
+          return Promise.reject(error)
+        }
+      )
     },
 
-    // --- MÉTODOS HTTP ---
+    // --- MÉTODOS HTTP WRAPPERS ---
 
     async get(endpoint, config = {}) {
-      this._setupHeaders()
       this.isLoading = true
       try {
         return await this.axiosInstance.get(endpoint, config)
@@ -39,7 +59,6 @@ export const useAPIStore = defineStore('api', {
     },
 
     async post(endpoint, data, config = {}) {
-      this._setupHeaders()
       this.isLoading = true
       try {
         return await this.axiosInstance.post(endpoint, data, config)
@@ -49,7 +68,6 @@ export const useAPIStore = defineStore('api', {
     },
 
     async put(endpoint, data, config = {}) {
-      this._setupHeaders()
       this.isLoading = true
       try {
         return await this.axiosInstance.put(endpoint, data, config)
@@ -59,7 +77,6 @@ export const useAPIStore = defineStore('api', {
     },
 
     async patch(endpoint, data, config = {}) {
-      this._setupHeaders()
       this.isLoading = true
       try {
         return await this.axiosInstance.patch(endpoint, data, config)
@@ -69,7 +86,6 @@ export const useAPIStore = defineStore('api', {
     },
 
     async delete(endpoint, config = {}) {
-      this._setupHeaders()
       this.isLoading = true
       try {
         return await this.axiosInstance.delete(endpoint, config)

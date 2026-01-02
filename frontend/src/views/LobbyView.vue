@@ -1,192 +1,275 @@
 <template>
-  <div class="container mx-auto p-4 md:p-6 max-w-6xl min-h-[80vh] flex flex-col font-sans">
-
-    <div class="mb-8 text-center space-y-2 relative animate-in fade-in duration-700">
-      <h1 class="text-4xl font-extrabold tracking-tight lg:text-5xl flex items-center justify-center gap-3 text-slate-900">
+  <div
+    class="container mx-auto p-4 md:p-6 max-w-6xl min-h-[80vh] flex flex-col font-sans text-slate-900"
+  >
+    <div class="mb-8 text-center space-y-2 relative">
+      <h1 class="text-4xl font-extrabold tracking-tight">
         <span class="text-5xl md:text-6xl">🌍</span> Lobby Online
       </h1>
-
       <div class="flex items-center justify-center gap-3 text-sm font-medium">
-        <p class="text-slate-500">Cria uma sala ou junta-te a uma partida.</p>
+        <p class="text-slate-500">Cria uma sala ou junta-te a uma partida ativa.</p>
         <span class="text-slate-300">|</span>
         <div class="flex items-center gap-2">
           <span
-            class="flex h-2.5 w-2.5 rounded-full transition-all duration-500"
-            :class="isConnected ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' : 'bg-red-500 animate-pulse'"
+            class="flex h-2.5 w-2.5 rounded-full"
+            :class="isConnected ? 'bg-green-500' : 'bg-red-500'"
           ></span>
-          <span class="text-xs font-bold uppercase tracking-wide" :class="isConnected ? 'text-green-600' : 'text-red-500'">
-            {{ isConnected ? 'Conectado' : 'A conectar...' }}
+          <span
+            class="text-[10px] font-black uppercase tracking-widest"
+            :class="isConnected ? 'text-green-600' : 'text-red-500'"
+          >
+            {{ isConnected ? 'Conectado' : 'A ligar...' }}
           </span>
         </div>
       </div>
     </div>
 
     <div class="grid lg:grid-cols-3 gap-6 md:gap-8 flex-1">
-
       <div class="lg:col-span-1 space-y-6">
-
         <div
-          v-if="myActiveGame"
-          class="bg-orange-50 border-2 border-orange-200 rounded-2xl p-6 shadow-xl animate-in zoom-in-95 duration-300 relative overflow-hidden"
+          v-if="myActiveGame && !gameResult"
+          class="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-6 shadow-xl animate-in fade-in zoom-in duration-300"
         >
-          <div class="absolute -right-10 -top-10 w-40 h-40 bg-orange-200 rounded-full blur-3xl opacity-50 pointer-events-none"></div>
-
-          <div class="text-center mb-6 relative z-10">
-            <div class="text-5xl mb-3 animate-bounce">⏳</div>
-            <h3 class="text-xl font-bold text-orange-900">A aguardar oponente...</h3>
-            <p class="text-sm text-orange-700/80 font-medium mt-1">
-              Sala #{{ myActiveGame.id }} • Bisca de {{ myActiveGame.type }}
+          <div class="text-center mb-6">
+            <div class="text-4xl mb-2">⏳</div>
+            <h3 class="font-black text-indigo-900 uppercase tracking-tight">Sala Ativa</h3>
+            <p class="text-xs text-indigo-600 font-medium">
+              {{ isGameInProgress ? 'Partida em curso!' : 'A aguardar adversário...' }}
             </p>
           </div>
 
-          <div class="flex justify-center my-8 relative z-10">
-            <div class="relative">
-               <div class="animate-spin rounded-full h-16 w-16 border-4 border-orange-200 border-t-orange-600"></div>
-               <div class="absolute inset-0 flex items-center justify-center font-bold text-orange-600 text-xs">VS</div>
-            </div>
-          </div>
+          <button
+            v-if="isGameInProgress"
+            @click="enterGame"
+            class="w-full py-4 bg-green-600 hover:bg-green-700 text-white font-black rounded-xl shadow-lg transition-all active:scale-95"
+          >
+            ENTRAR NO JOGO ➡️
+          </button>
 
-          <div class="space-y-3 relative z-10">
-            <button
-              v-if="myActiveGame.status === 'PL' || myActiveGame.status === 'Playing'"
-              @click="enterGame"
-              class="w-full py-3 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl transition-all shadow-md transform hover:scale-[1.02]"
-            >
-              O Jogo Começou! Entrar ➡️
-            </button>
-            <button
-              v-else
-              @click="cancelMyGame"
-              class="w-full py-3 bg-white border border-red-200 text-red-600 hover:bg-red-50 font-bold rounded-xl transition-colors shadow-sm"
-            >
-              Cancelar Sala 🗑️
-            </button>
-          </div>
+          <button
+            v-else
+            @click="cancelMyGame"
+            class="w-full py-4 bg-white hover:bg-red-50 text-red-600 border-2 border-red-100 font-black rounded-xl transition-all active:scale-95"
+          >
+            CANCELAR SALA 🗑️
+          </button>
         </div>
 
-        <div v-else class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden h-fit">
+        <div v-else class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
           <div class="p-5 border-b border-slate-100 bg-slate-50/50">
             <h3 class="font-bold text-lg flex items-center gap-2 text-slate-800">
               <span>✨</span> Criar Nova Sala
             </h3>
-            <p class="text-xs text-slate-500 font-medium mt-0.5">Escolhe o modo de jogo</p>
           </div>
 
-          <div class="p-5 space-y-4">
-            <button
-              class="w-full flex items-center p-4 border-2 border-slate-100 rounded-xl hover:border-indigo-500 hover:bg-indigo-50/50 transition-all group relative text-left"
-              @click="createNewGame('3')"
-            >
-              <div class="bg-indigo-100/50 p-3 rounded-full shadow-sm mr-4 group-hover:scale-110 transition-transform text-2xl">
-                🃏
+          <div class="p-5 space-y-6">
+            <div class="space-y-2">
+              <label class="text-[10px] font-black uppercase text-slate-400">Variante</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  v-for="t in ['3', '9']"
+                  :key="t"
+                  @click="createForm.type = t"
+                  :class="
+                    createForm.type === t
+                      ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                      : 'border-slate-100 text-slate-500'
+                  "
+                  class="p-3 border-2 rounded-xl font-bold transition-all"
+                >
+                  Bisca de {{ t }}
+                </button>
               </div>
-              <div>
-                <div class="font-bold text-lg text-slate-800 group-hover:text-indigo-700 transition-colors">Bisca de 3</div>
-                <div class="text-xs text-slate-400 font-medium">Rápido • 3 Cartas</div>
+            </div>
+
+            <div class="space-y-2">
+              <label class="text-[10px] font-black uppercase text-slate-400">Modo de Partida</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  @click="createForm.isMatch = false"
+                  :class="
+                    !createForm.isMatch
+                      ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                      : 'border-slate-100 text-slate-500'
+                  "
+                  class="p-3 border-2 rounded-xl text-xs font-bold transition-all"
+                >
+                  Jogo Único (2 💰)
+                </button>
+                <button
+                  @click="createForm.isMatch = true"
+                  :class="
+                    createForm.isMatch
+                      ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                      : 'border-slate-100 text-slate-500'
+                  "
+                  class="p-3 border-2 rounded-xl text-xs font-bold transition-all"
+                >
+                  Match
+                </button>
               </div>
-            </button>
+            </div>
+
+            <div v-if="createForm.isMatch" class="space-y-2 animate-in slide-in-from-top-2">
+              <label class="text-[10px] font-black uppercase text-slate-400"
+                >Aposta Inicial: {{ createForm.stake }} Moedas</label
+              >
+              <input
+                type="range"
+                v-model.number="createForm.stake"
+                min="3"
+                max="100"
+                class="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+              />
+            </div>
 
             <button
-              class="w-full flex items-center p-4 border-2 border-slate-100 rounded-xl hover:border-indigo-500 hover:bg-indigo-50/50 transition-all group relative text-left"
-              @click="createNewGame('9')"
+              @click="handleCreate"
+              :disabled="!canAfford || !isConnected || isAdmin"
+              class="w-full py-4 bg-slate-900 text-white font-black rounded-xl hover:bg-indigo-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-xl shadow-slate-200"
             >
-              <div class="bg-purple-100/50 p-3 rounded-full shadow-sm mr-4 group-hover:scale-110 transition-transform text-2xl">
-                🎴
-              </div>
-              <div>
-                <div class="font-bold text-lg text-slate-800 group-hover:text-indigo-700 transition-colors">Bisca de 9</div>
-                <div class="text-xs text-slate-400 font-medium">Clássico • 9 Cartas</div>
-              </div>
+              <span v-if="isAdmin">ADMINS NÃO JOGAM</span>
+              <span v-else-if="!isConnected">A LIGAR...</span>
+              <span v-else>CRIAR SALA ({{ gameCost }} 💰)</span>
             </button>
+
+            <p
+              v-if="!canAfford && !isAdmin"
+              class="text-[10px] text-red-500 text-center font-bold animate-pulse"
+            >
+              Saldo insuficiente! (Tens {{ authStore.user?.coins_balance ?? 0 }} moedas)
+            </p>
           </div>
         </div>
       </div>
 
-      <div class="lg:col-span-2 flex flex-col h-[600px] bg-white border border-slate-200 rounded-2xl shadow-lg overflow-hidden">
-
-        <div class="p-4 border-b border-slate-100 bg-white flex flex-col sm:flex-row items-center justify-between gap-4 z-10 shadow-sm">
+      <div
+        class="lg:col-span-2 flex flex-col h-[600px] bg-white border border-slate-200 rounded-2xl shadow-lg overflow-hidden"
+      >
+        <div
+          class="p-4 border-b border-slate-100 bg-white flex flex-col sm:flex-row items-center justify-between gap-4 z-10 shadow-sm"
+        >
           <div class="flex items-center gap-3">
             <div class="bg-indigo-100 p-2 rounded-lg text-indigo-700">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
+                />
+                <path d="M15 2H9a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1Z" />
+              </svg>
             </div>
             <div>
-              <h2 class="font-bold text-slate-800 text-sm md:text-base">Salas Disponíveis</h2>
-              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{{ filteredGames.length }} Encontradas</span>
+              <h2 class="font-black text-slate-800 text-sm uppercase tracking-tight">
+                Salas Públicas
+              </h2>
+              <span class="text-[10px] font-bold text-indigo-500 uppercase tracking-widest"
+                >{{ filteredGames.length }} Disponíveis</span
+              >
             </div>
           </div>
 
-          <div class="flex bg-slate-100 p-1 rounded-lg">
-            <button
-              v-for="filter in ['Todos', '3', '9']"
-              :key="filter"
-              @click="activeFilter = filter"
-              class="px-4 py-1.5 text-xs font-bold rounded-md transition-all"
-              :class="activeFilter === filter ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
-            >
-              {{ filter === 'Todos' ? 'Todas' : filter }}
-            </button>
+          <div class="flex items-center gap-2">
+            <div class="flex bg-slate-100 p-1 rounded-lg">
+              <button
+                v-for="f in ['Todos', '3', '9']"
+                :key="f"
+                @click="activeFilter = f"
+                :class="
+                  activeFilter === f
+                    ? 'bg-white text-indigo-600 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700'
+                "
+                class="px-4 py-1.5 text-[10px] font-black uppercase rounded-md transition-all"
+              >
+                {{ f === 'Todos' ? 'Tudo' : `Bisca ${f}` }}
+              </button>
+            </div>
             <button
               @click="refreshList"
-              class="px-3 py-1.5 ml-1 text-slate-400 hover:text-indigo-600 transition-colors"
-              title="Atualizar"
+              class="p-2 hover:bg-slate-100 rounded-lg transition-colors text-slate-400 hover:text-indigo-600"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="animate-spin-slow"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                <path d="M21 3v5h-5" />
+              </svg>
             </button>
           </div>
         </div>
 
-        <div class="flex-1 overflow-y-auto p-4 bg-slate-50/50 scrollbar-thin scrollbar-thumb-slate-200">
-
-          <div v-if="filteredGames.length === 0" class="h-full flex flex-col items-center justify-center text-slate-400 opacity-60">
-            <div class="text-6xl mb-4 grayscale opacity-50">🏟️</div>
-            <p class="font-medium text-lg">Nenhuma sala encontrada.</p>
-            <p class="text-sm">Sê o primeiro a criar uma!</p>
+        <div class="flex-1 overflow-y-auto p-4 bg-slate-50/50">
+          <div
+            v-if="filteredGames.length === 0"
+            class="h-full flex flex-col items-center justify-center text-slate-400/60 py-20"
+          >
+            <div class="text-6xl mb-4 grayscale opacity-30">🏟️</div>
+            <p class="font-bold text-lg text-slate-500">Sem salas abertas de momento.</p>
           </div>
 
-          <div v-else class="grid gap-3 content-start">
+          <div v-else class="grid gap-3">
             <div
-              v-for="game in filteredGames"
-              :key="game.id"
-              class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:shadow-md hover:border-indigo-300 transition-all flex items-center justify-between group relative overflow-hidden"
+              v-for="room in filteredGames"
+              :key="room.id"
+              class="bg-white p-4 rounded-xl border border-slate-200 flex items-center justify-between shadow-sm hover:border-indigo-300 transition-all group"
             >
-              <div class="flex items-center gap-4 relative z-10">
+              <div class="flex items-center gap-4">
                 <div
-                  class="w-12 h-12 rounded-xl flex items-center justify-center font-black text-xl border shadow-sm"
-                  :class="game.type === '9' ? 'bg-purple-50 text-purple-600 border-purple-100' : 'bg-indigo-50 text-indigo-600 border-indigo-100'"
+                  class="w-12 h-12 rounded-xl flex flex-col items-center justify-center border-2 bg-indigo-50 border-indigo-100 text-indigo-600"
                 >
-                  {{ game.type }}
+                  <span class="text-lg font-black leading-none">{{ room.type }}</span>
+                  <span class="text-[8px] font-bold uppercase mt-0.5">Cartas</span>
                 </div>
-
                 <div>
-                  <h4 class="font-bold text-slate-800 flex items-center gap-2">
-                    Bisca de {{ game.type }}
-                    <span class="text-[10px] font-mono bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">#{{ game.id }}</span>
-                  </h4>
-                  <div class="text-xs text-slate-500 flex items-center gap-1.5 mt-1">
-                    <div class="h-5 w-5 rounded-full bg-slate-200 overflow-hidden">
-                       <img :src="getAvatarUrl(game.player1)" class="w-full h-full object-cover">
-                    </div>
-                    <span class="font-medium text-slate-700">{{ getCreatorName(game) }}</span>
-                    <span class="text-slate-300 mx-1">•</span>
-                    <span class="text-green-600 font-bold text-[10px] uppercase bg-green-50 px-1.5 rounded-sm">Aguardando</span>
+                  <div class="flex items-center gap-2">
+                    <h4 class="font-black text-slate-800 text-sm">
+                      {{ room.isMatch ? '🏆 Partida (Match)' : '🃏 Jogo Standalone' }}
+                    </h4>
+                    <span
+                      class="text-[10px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-500 font-mono"
+                      >#{{ room.id }}</span
+                    >
+                  </div>
+                  <div class="text-[10px] flex items-center gap-2 mt-1">
+                    <span class="font-black uppercase text-slate-400">Criado por:</span>
+                    <span class="font-black text-slate-700">{{ getCreatorName(room) }}</span>
+                    <span
+                      class="flex items-center gap-1 bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full font-bold border border-amber-100"
+                    >
+                      💰 {{ room.stake }}
+                    </span>
                   </div>
                 </div>
               </div>
-
               <button
-                @click="joinGame(game.id)"
-                class="relative z-10 px-5 py-2.5 bg-slate-900 hover:bg-indigo-600 text-white text-sm font-bold rounded-lg shadow-sm transform transition-all active:scale-95 opacity-0 group-hover:opacity-100 translate-x-4 group-hover:translate-x-0"
+                @click="joinGame(room.id)"
+                :disabled="isAdmin || !isConnected"
+                class="px-6 py-2.5 bg-slate-900 hover:bg-indigo-600 text-white text-[10px] font-black uppercase rounded-xl transition-all active:scale-95 shadow-lg disabled:opacity-50"
               >
-                Juntar ⚔️
+                ACEITAR ⚔️
               </button>
-
-              <div class="absolute inset-0 bg-slate-50 opacity-0 group-hover:opacity-100 transition-opacity z-0"></div>
             </div>
           </div>
-
         </div>
       </div>
-
     </div>
   </div>
 </template>
@@ -202,87 +285,117 @@ const router = useRouter()
 const gameStore = useGameStore()
 const authStore = useAuthStore()
 
+// --- ESTADOS ---
 const activeFilter = ref('Todos')
 const isConnected = ref(false)
+const createForm = ref({
+  type: '3',
+  isMatch: false,
+  stake: 3,
+})
 
 // --- COMPUTED ---
 
-const myActiveGame = computed(() => gameStore.activeMultiplayerGame)
-const myUserId = computed(() => authStore.user?.id)
-
-// Filtragem da lista
-const filteredGames = computed(() => {
-  if (!gameStore.multiplayerGames) return []
-
-  return gameStore.multiplayerGames
-    .filter(g => {
-       // Apenas jogos Pendentes
-       const isPending = g.status === 'Pending' || g.status === 'PE'
-       // Não mostrar o meu próprio jogo na lista (já aparece no card esquerdo)
-       const isMine = String(g.player1_user_id) === String(myUserId.value) ||
-                      String(g.player1?.id) === String(myUserId.value)
-       return isPending && !isMine
-    })
-    .filter(g => activeFilter.value === 'Todos' || g.type == activeFilter.value)
+const gameCost = computed(() => {
+  return createForm.value.isMatch ? Number(createForm.value.stake) : 2
 })
 
-// --- ACTIONS ---
+const isAdmin = computed(() => authStore.user?.type === 'A')
+
+const canAfford = computed(() => {
+  const userCoins = Number(authStore.user?.coins_balance || 0)
+  const cost = Number(gameCost.value)
+  return userCoins >= cost
+})
+
+const myActiveGame = computed(() => gameStore.activeMultiplayerGame)
+const gameResult = computed(() => gameStore.gameResult)
+const myUserId = computed(() => authStore.user?.id)
+
+const isGameInProgress = computed(() => {
+  const status = myActiveGame.value?.status?.toUpperCase()
+  return ['PLAYING', 'PL', 'SETUP'].includes(status)
+})
+
+const filteredGames = computed(() => {
+  const games = gameStore.multiplayerGames || []
+  const myId = String(myUserId.value)
+
+  return games.filter((g) => {
+    if (g.mode === 'single') return false
+    const status = g.status ? g.status.toUpperCase() : ''
+    const isPending = ['PENDING', 'PE'].includes(status)
+    const creatorId = String(g.player1_user_id || g.player1?.id || 0)
+    const isNotMine = creatorId !== myId
+    const matchesFilter = activeFilter.value === 'Todos' || String(g.type) === activeFilter.value
+    return isPending && isNotMine && matchesFilter
+  })
+})
+
+// --- MÉTODOS ---
 
 const refreshList = () => {
   socketService.emitGetGames()
   isConnected.value = socketService.socket?.connected || false
 }
 
-const createNewGame = (type) => {
-  socketService.createGame({ type, mode: 'multiplayer' })
+const handleCreate = () => {
+  if (!canAfford.value || myActiveGame.value || isAdmin.value) return
+  gameStore.gameResult = null
+  socketService.createGame({
+    type: createForm.value.type,
+    isMatch: createForm.value.isMatch,
+    stake: gameCost.value,
+  })
 }
 
 const joinGame = (gameId) => {
+  if (myActiveGame.value) return
   socketService.joinGame(gameId)
+  // O Watcher abaixo tratará do redirecionamento
 }
 
 const cancelMyGame = () => {
-  if (myActiveGame.value) {
+  if (myActiveGame.value?.id) {
     socketService.cancelGame(myActiveGame.value.id)
+    gameStore.resetState()
   }
 }
 
-const enterGame = () => {
-  router.push('/game')
-}
+const enterGame = () => router.push('/game')
+const getCreatorName = (game) => game.player1?.nickname || game.player1?.name || 'Jogador'
 
-// --- HELPER ---
-const getCreatorName = (game) => {
-  return game.player1?.nickname || game.player1?.name || 'Jogador'
-}
-
-const getAvatarUrl = (user) => {
-  if (user && user.photo_avatar_filename) {
-    return `http://localhost:8000/storage/photos/${user.photo_avatar_filename}`
-  }
-  const name = user?.nickname || 'User'
-  return `https://ui-avatars.com/api/?name=${name}&background=random`
-}
-
-// --- LIFECYCLE ---
+// --- CICLO DE VIDA ---
 
 onMounted(() => {
   socketService.init()
-
-  setTimeout(() => {
-    refreshList()
+  isConnected.value = socketService.socket?.connected || false
+  socketService.socket?.on('connect', () => {
     isConnected.value = true
-  }, 500)
+    refreshList()
+  })
+  socketService.socket?.on('disconnect', () => {
+    isConnected.value = false
+  })
 })
 
-// Auto-redirect quando o jogo começa
+/**
+ * G3: Watcher Inteligente de Redirecionamento.
+ * Só permite entrar no ecrã de jogo quando existir um adversário (hasOpponent).
+ */
 watch(
   () => myActiveGame.value,
   (newGame) => {
-    if (newGame && (newGame.status === 'Playing' || newGame.status === 'PL')) {
+    if (!newGame) return
+
+    const status = newGame.status?.toUpperCase()
+    // Verifica se o objeto tem informação do segundo jogador
+    const hasOpponent = !!(newGame.player2_user_id || newGame.player2)
+
+    if (['PLAYING', 'PL', 'SETUP'].includes(status) && hasOpponent) {
       router.push('/game')
     }
   },
-  { deep: true }
+  { deep: true },
 )
 </script>

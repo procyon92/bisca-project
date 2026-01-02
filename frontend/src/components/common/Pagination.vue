@@ -5,12 +5,12 @@
       A mostrar <span class="font-bold text-slate-700">{{ from }}</span> a <span class="font-bold text-slate-700">{{ to }}</span> de <span class="font-bold text-slate-700">{{ total }}</span> resultados
     </div>
 
-    <nav class="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
+    <nav class="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Paginação">
 
       <button
         @click="changePage(currentPage - 1)"
         :disabled="currentPage === 1"
-        class="relative inline-flex items-center rounded-l-md px-2 py-2 text-slate-400 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        class="relative inline-flex items-center rounded-l-md px-2 py-2 text-slate-400 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 focus:z-20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         <span class="sr-only">Anterior</span>
         <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -19,18 +19,17 @@
       </button>
 
       <template v-for="(page, index) in visiblePages" :key="index">
-
         <span
           v-if="page === '...'"
-          class="relative inline-flex items-center px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-300 focus:outline-offset-0"
+          class="relative inline-flex items-center px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-300"
         >...</span>
 
         <button
           v-else
           @click="changePage(page)"
-          class="relative inline-flex items-center px-4 py-2 text-sm font-semibold focus:z-20 focus:outline-offset-0 transition-colors"
+          class="relative inline-flex items-center px-4 py-2 text-sm font-semibold focus:z-20 transition-colors"
           :class="page === currentPage
-            ? 'z-10 bg-indigo-600 text-white focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-indigo-600'
+            ? 'z-10 bg-indigo-600 text-white focus-visible:outline-indigo-600'
             : 'text-slate-900 ring-1 ring-inset ring-slate-300 hover:bg-slate-50'"
         >
           {{ page }}
@@ -40,7 +39,7 @@
       <button
         @click="changePage(currentPage + 1)"
         :disabled="currentPage === lastPage"
-        class="relative inline-flex items-center rounded-r-md px-2 py-2 text-slate-400 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        class="relative inline-flex items-center rounded-r-md px-2 py-2 text-slate-400 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 focus:z-20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         <span class="sr-only">Seguinte</span>
         <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -55,6 +54,10 @@
 <script setup>
 import { computed } from 'vue'
 
+/**
+ * NF8: Gestão de listas paginadas para otimizar tráfego e latência.
+ * Implementa a exibição inteligente de intervalos de página (ex: 1 ... 4 5 6 ... 10).
+ */
 const props = defineProps({
   currentPage: { type: Number, required: true },
   lastPage: { type: Number, required: true },
@@ -71,12 +74,15 @@ const changePage = (page) => {
   }
 }
 
-// Lógica para mostrar apenas algumas páginas (ex: 1 ... 4 5 6 ... 10)
+/**
+ * NF5: Lógica para calcular as páginas visíveis.
+ * Garante que a barra de paginação não quebra o layout em dispositivos móveis.
+ */
 const visiblePages = computed(() => {
-  const delta = 1 // Quantas páginas mostrar à volta da atual
+  const delta = 1 // Margem de páginas à volta da atual
   const range = []
   const rangeWithDots = []
-  let l
+  let lastAppended
 
   range.push(1)
 
@@ -86,18 +92,20 @@ const visiblePages = computed(() => {
     }
   }
 
-  range.push(props.lastPage)
+  if (props.lastPage > 1) {
+    range.push(props.lastPage)
+  }
 
   for (let i of range) {
-    if (l) {
-      if (i - l === 2) {
-        rangeWithDots.push(l + 1)
-      } else if (i - l !== 1) {
+    if (lastAppended) {
+      if (i - lastAppended === 2) {
+        rangeWithDots.push(lastAppended + 1)
+      } else if (i - lastAppended !== 1) {
         rangeWithDots.push('...')
       }
     }
     rangeWithDots.push(i)
-    l = i
+    lastAppended = i
   }
 
   return rangeWithDots

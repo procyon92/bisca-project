@@ -1,44 +1,90 @@
 import { createServer } from "http";
 import { Server } from "socket.io";
+import dotenv from "dotenv";
+
+// Carregar variáveis de ambiente (.env)
+dotenv.config();
 
 // Importar os Handlers (Gestores de Eventos)
 import { handleConnection } from "./src/handlers/connectionHandler.js";
 import { handleGameEvents } from "./src/handlers/gameHandler.js";
 
-// 1. Configurar Servidor HTTP (com Health Check básico)
+/**
+ * 1. Configuração do Servidor HTTP
+ * Inclui um Health Check mais robusto para monitorização.
+ */
 const httpServer = createServer((req, res) => {
-  // Resposta simples para verificar se o servidor está online via browser
-  if (req.url === "/") {
-    res.writeHead(200, { "Content-Type": "text/plain" });
-    res.end("Bisca Game Socket Server is Running! 🚀");
-  }
+    if (req.url === "/health" || req.url === "/") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ 
+            status: "online", 
+            service: "Bisca Socket Server",
+            timestamp: new Date().toISOString()
+        }));
+        return;
+    }
+    
+    res.writeHead(404);
+    res.end();
 });
 
-// 2. Configurar Servidor Socket.IO
+/**
+ * 2. Configuração do Socket.IO
+ * Adicionada configuração de CORS via variável de ambiente para produção.
+ */
 const io = new Server(httpServer, {
-  cors: {
-    // Permite conexões de qualquer origem (necessário para o Vue.js em dev)
-    origin: "*", 
-    methods: ["GET", "POST"],
-    credentials: true,
-  },
-  // allowEIO3: true // Descomentar se houver problemas com clientes muito antigos
+    cors: {
+        origin: process.env.CLIENT_URL || "*", // Segurança: Em produção, limita ao URL do Vue
+        methods: ["GET", "POST"],
+        credentials: true,
+    },
+    pingTimeout: 60000, // Tempo de espera para detetar desconexões
+    pingInterval: 25000
 });
 
-// 3. Inicializar Lógica de WebSockets
+/**
+ * 3. Gestão Global de Eventos e Middleware
+ */
 io.on("connection", (socket) => {
-  console.log(`⚡ Cliente conectado: ${socket.id}`);
+    // Log detalhado para debug (pode ser desativado em produção)
+    const clientIp = socket.handshake.address;
+    console.log(`[CONN] ⚡ Cliente: ${socket.id} | IP: ${clientIp}`);
 
-  // Ligar o gestor de conexões (Join, Disconnect, User State)
-  handleConnection(io, socket);
+    // Inicializar os Handlers
+    try {
+        handleConnection(io, socket);
+        handleGameEvents(io, socket);
+    } catch (error) {
+        console.error(`[ERR] Falha ao inicializar handlers para ${socket.id}:`, error);
+        socket.disconnect();
+    }
 
-  // Ligar o gestor de jogo (Create, Play, Cancel, Bot)
-  handleGameEvents(io, socket);
+    // Gestão de erros no socket
+    socket.on("error", (err) => {
+        console.error(`[ERR] Socket Error (${socket.id}):`, err.message);
+    });
 });
 
-// 4. Iniciar Servidor
-const PORT = process.env.PORT || 8080;
-httpServer.listen(PORT, "0.0.0.0", () => {
-  console.log(`🚀 Servidor Socket.IO a correr na porta ${PORT}`);
-  console.log(`👉 Aceda a http://localhost:${PORT} para verificar o estado.`);
+/**
+ * 4. Inicialização do Servidor
+ */
+const PORT = process.env.SOCKET_PORT || 8080;
+const HOST = "0.0.0.0";
+
+httpServer.listen(PORT, HOST, () => {
+    console.log("--------------------------------------------------");
+    console.log(`🚀 Bisca Server Running on: http://localhost:${PORT}`);
+    console.log(`📡 CORS Origin: ${process.env.CLIENT_URL || "*"}`);
+    console.log("--------------------------------------------------");
+});
+
+// Tratamento de fecho gracioso (Graceful Shutdown)
+process.on("SIGTERM", () => {
+    console.log("SIGTERM recebido. A fechar servidor Socket.IO...");
+    io.close(() => {
+        httpServer.close(() => {
+            console.log("Servidor encerrado.");
+            process.exit(0);
+        });
+    });
 });

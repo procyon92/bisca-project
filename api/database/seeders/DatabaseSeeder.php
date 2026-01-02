@@ -30,7 +30,7 @@ public function run(): void
         self::$startDate = Carbon::now()->subMonths(14);
         // Podes comentar a pergunta da língua se quiseres ser mais rápido, ou deixar estar.
         // self::$seedLanguage = $this->command->choice('What is the language for users\' names?', ['pt_PT', 'en_US'], 0);
-        self::$seedLanguage = 'pt_PT'; 
+        self::$seedLanguage = 'pt_PT';
 
         // Desativar chaves estrangeiras para limpar tabelas
         if (DB::getDriverName() === 'sqlite') {
@@ -60,7 +60,7 @@ public function run(): void
         $this->command->info("Tabelas limpas com sucesso.");
 
         // --- 2. SEEDERS ESSENCIAIS ---
-        
+
         // ESTE É OBRIGATÓRIO (Cria os tipos 'bonus', 'purchase', etc.)
         $this->call(TransactionTypesSeeder::class);
 
@@ -69,10 +69,10 @@ public function run(): void
         $this->command->info("A inserir dados de teste personalizados...");
 
         // A. Criar Utilizadores Genéricos (Oponentes para os jogos)
-        \App\Models\User::factory(20)->create(); 
+        User::factory(20)->create();
 
         // B. Criar o Teu User de Teste (Para fazeres Login)
-        \App\Models\User::factory()->create([
+        User::factory()->create([
             'name' => 'Eu Próprio',
             'email' => 'test@example.com', // LOGIN: test@example.com
             'nickname' => 'O_Mestre',
@@ -82,7 +82,7 @@ public function run(): void
         ]);
 
         // C. Criar o Admin (Para testares o G5)
-        \App\Models\User::factory()->create([
+        User::factory()->create([
             'name' => 'Administrador Principal',
             'email' => 'admin@example.com', // LOGIN: admin@example.com
             'nickname' => 'AdminBoss',
@@ -90,7 +90,7 @@ public function run(): void
             'type' => 'A', // Admin
         ]);
 
-        // D. GERAR 50 JOGOS DE TESTE 
+        // D. GERAR 50 JOGOS DE TESTE
         // (Isto popula o Histórico e o Leaderboard)
         \App\Models\Game::factory(50)->create();
 
@@ -98,11 +98,11 @@ public function run(): void
         // --- 4. COMENTAR OS SEEDERS ANTIGOS ---
         // Comentamos isto porque eles poderiam entrar em conflito com os teus dados
         // ou depender de ficheiros que ainda não tens prontos.
-        
+
         $this->call(UsersSeeder::class);
-        //$this->call(InitialTransactionsSeeder::class);
-        //$this->call(GamesSeeder::class);
-        //$this->call(GamesTransactionsSeeder::class);
+        $this->call(InitialTransactionsSeeder::class);
+        $this->call(GamesSeeder::class);
+        $this->call(GamesTransactionsSeeder::class);
 
 
         // --- 5. FINALIZAÇÃO ---

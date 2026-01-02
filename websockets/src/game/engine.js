@@ -1,224 +1,299 @@
 import { createDeck, shuffleDeck, getCardPower } from "./deck.js";
-import { setGameTimeout } from "../utils/timer.js";
-
-const games = new Map();
-
-// --- TIMEOUT HANDLER ---
+import { setGameTimeout, clearGameTimeout } from "../utils/timer.js";
 
 /**
- * Lida com o fim do tempo de jogada (20s).
- * Regra: Se o tempo esgotar, o oponente recebe todas as cartas e pontos restantes.
+ * Armazena o estado de todos os jogos ativos em memória.
  */
-const handleGameTimeout = (game) => {
-  const loserId = game.turnPlayerId;
-  const winnerId = (loserId === game.player1.id) ? game.player2.id : game.player1.id;
+const games = new Map();
 
-  // Função auxiliar para somar pontos de um array de cartas
-  const sumCards = (cards) => cards.reduce((acc, c) => acc + c.value, 0);
-  
-  // Calcular pontos restantes (Mãos + Baralho + Mesa)
-  let remainingPoints = 0;
-  remainingPoints += sumCards(game.player1Hand);
-  remainingPoints += sumCards(game.player2Hand);
-  remainingPoints += sumCards(game.deck);
-  remainingPoints += sumCards(game.table.map(t => t.card));
+// --- HELPER INTERNO ---
+// Decide se deve iniciar o temporizador com base no modo de jogo e no turno atual.
+const checkAndStartTimer = (game) => {
+  // Se o jogo acabou ou não está em progresso, não inicia timer
+  if (game.status !== "Playing" && game.status !== "PL") return;
 
-  // Atribuir pontos ao vencedor
-  if (winnerId === game.player1.id) {
-    game.player1_points += remainingPoints;
-  } else {
-    game.player2_points += remainingPoints;
+  // --- ALTERAÇÃO CRÍTICA: Restrição ao Multiplayer ---
+  // O timer só inicia se o modo for 'multi'. 
+  // No Singleplayer, o jogador pode demorar o tempo que quiser.
+  if (game.mode === "multi") {
+    setGameTimeout(game, handleGameTimeout);
   }
-
-  // Atualizar estado
-  game.status = "Ended";
-  game.winner = winnerId;
-  game.reason = "Timeout";
-  
-  // Limpar dados sensíveis
-  game.player1Hand = [];
-  game.player2Hand = [];
-  game.deck = [];
-  game.table = [];
-
-  // O Timer é limpo automaticamente pelo setGameTimeout na próxima iteração ou fim
 };
 
-// --- CORE FUNCTIONS ---
+/**
+ * G3/NF5: Finaliza o jogo por timeout.
+ * Esta função é chamada pelo `src/utils/timer.js` quando o tempo acaba.
+ */
+export const handleGameTimeout = (gameRef) => {
+  // 1. Busca a instância "Real" do jogo na memória
+  const game = games.get(gameRef.id);
+
+  if (!game) {
+      console.log(`[ENGINE] Timeout ignorado. Jogo ${gameRef.id} já não existe.`);
+      return;
+  }
+
+  // Dupla verificação de status
+  if (game.status !== "Playing" && game.status !== "PL") return;
+
+  console.log(`⌛ [ENGINE] Timeout processado para ${game.id}. Turno do Jogador: ${game.turnPlayerId}`);
+
+  // 2. Verifica a injeção de dependência na instância real
+  if (typeof game.onTimeout === 'function') {
+    // Chama o handler externo (gameHandler.js) para processar a desistência
+    game.onTimeout(game.id, game.turnPlayerId);
+  } else {
+    console.error("❌ ERRO CRÍTICO: game.onTimeout não está definido. O jogo ficará bloqueado.");
+  }
+  
+  // Limpa referência interna
+  clearGameTimeout(game);
+};
 
 export const getGames = () => Array.from(games.values());
 
-export const createGame = (type = '3', user) => {
-  const deck = shuffleDeck(createDeck());
-  
-  // Regra: Bisca de 3 ou Bisca de 9
-  const handSize = type === '9' ? 9 : 3;
-  const player1Hand = deck.splice(0, handSize);
-  
-  // Lógica do Trunfo: A última carta é virada para definir o trunfo 
-  // Aqui usamos a primeira do array baralhado e movemo-la para o fim (fundo do baralho)
-  const trumpCard = deck[0];
-  deck.push(deck.shift()); 
+export const getGame = (gameId) => games.get(gameId);
+
+/**
+ * Inicializa um novo jogo.
+ */
+export const createGame = (type = "3", user, mode = "multi", stake = 3, isMatch = false) => {
+  const fullDeck = shuffleDeck(createDeck());
+  const trumpCard = fullDeck[fullDeck.length - 1];
 
   const game = {
-    id: Date.now().toString(),
-    type, // '3' ou '9'
+    id: `game-${Date.now()}`,
+    type,
+    mode,
+    stake,
+    isMatch,
     status: "Pending",
     player1: user,
     player2: null,
-    deck,
+    deck: fullDeck,
     trumpCard,
     trumpSuit: trumpCard.suit,
-    player1Hand,
-    player2Hand: [], // Será distribuída quando o P2 entrar
+    player1Hand: [],
+    player2Hand: [],
     table: [],
     player1_points: 0,
     player2_points: 0,
-    turnPlayerId: user.id, // Será atualizado no joinGame
-    winner: null
+    player1_marks: 0,
+    player2_marks: 0,
+    turnPlayerId: null,
+    winner: null,
+    api_id: null,
+    stakeTurnPlayerId: null,
+    
+    // Propriedades técnicas para injeção de dependências e segurança
+    systemToken: null, 
+    onTimeout: null 
   };
 
-  // Definir timer como não enumerável para não ser enviado via Socket.io
+  // Define a propriedade timer como não-enumerável
   Object.defineProperty(game, "timer", {
-    value: null, writable: true, enumerable: false, configurable: true
+    value: null,
+    writable: true,
+    enumerable: false, 
+    configurable: true,
   });
+
+  game.turnDeadline = null;
 
   games.set(game.id, game);
   return game;
 };
 
+/**
+ * Prepara a próxima ronda (após terminar o baralho ou match point).
+ */
+export const startNextRound = (gameId) => {
+  const game = games.get(gameId);
+  if (!game) return null;
+
+  const fullDeck = shuffleDeck(createDeck());
+  game.deck = fullDeck;
+  game.trumpCard = fullDeck[fullDeck.length - 1];
+  game.trumpSuit = game.trumpCard.suit;
+  game.player1_points = 0;
+  game.player2_points = 0;
+  game.table = [];
+  game.status = "Playing";
+
+  const handSize = game.type === "9" ? 9 : 3;
+  game.player1Hand = game.deck.splice(0, handSize);
+  game.player2Hand = game.deck.splice(0, handSize);
+
+  if (!game.turnPlayerId) {
+      game.turnPlayerId = game.player1.id;
+  }
+
+  // Reinicia o timer para a nova ronda (respeitando a lógica multi/single)
+  checkAndStartTimer(game);
+
+  return game;
+};
+
+/**
+ * Player 2 entra no jogo.
+ */
 export const joinGame = (gameId, user) => {
   const game = games.get(gameId);
   if (!game || game.status !== "Pending") return null;
 
   game.player2 = user;
-  game.status = "Playing";
   
-  // Distribuir cartas ao Jogador 2
-  const handSize = game.type === '9' ? 9 : 3;
-  game.player2Hand = game.deck.splice(0, handSize);
-  
-  // Regra: O "não-dealer" (quem não baralhou/criou) joga primeiro 
-  // Assumimos que o criador (P1) é o dealer.
-  game.turnPlayerId = game.player2.id; 
+  // Se for match, vai para Setup, senão começa logo
+  game.status = game.isMatch ? "Setup" : "Playing";
 
-  // Iniciar timer para o primeiro jogador
-  setGameTimeout(game, handleGameTimeout);
-  
+  const handSize = game.type === "9" ? 9 : 3;
+  game.player1Hand = game.deck.splice(0, handSize);
+  game.player2Hand = game.deck.splice(0, handSize);
+
+  // Define quem começa (Player 1 sempre começa no arranque)
+  game.turnPlayerId = game.player1.id;
+
+  // Se o jogo começar imediatamente (Single Game), inicia o timer
+  if (game.status === "Playing") {
+    checkAndStartTimer(game);
+  }
+
   return game;
 };
 
-export const removeGame = (gameId) => {
+/**
+ * Executa uma jogada.
+ */
+export const playCard = (gameId, userId, cardId) => {
   const game = games.get(gameId);
-  if (game && game.timer) clearTimeout(game.timer);
-  return games.delete(gameId);
-};
 
-// --- GAMEPLAY FUNCTIONS ---
+  // Validação de Turno e Estado
+  if (!game || (game.status !== "Playing" && game.status !== "PL")) {
+    return { game, valid: false, error: "O jogo não está ativo." };
+  }
+  
+  if (String(game.turnPlayerId) !== String(userId)) {
+    return { game, valid: false, error: "Aguarde o seu turno." };
+  }
 
-export const playCard = (gameId, userId, card) => {
-  const game = games.get(gameId);
-  if (!game || game.status !== "Playing") return { game: null, valid: false };
-
-  // 1. Verificar Turno
-  if (game.turnPlayerId !== userId) return { game, valid: false };
-
-  // 2. Localizar Carta na Mão
-  const isP1 = (userId === game.player1.id);
+  const isP1 = String(userId) === String(game.player1.id);
   const hand = isP1 ? game.player1Hand : game.player2Hand;
-  
-  // Compara rank e suit para encontrar o índice
-  const cardIndex = hand.findIndex(c => c.rank === card.rank && c.suit === card.suit);
-  
-  if (cardIndex === -1) return { game, valid: false }; // Carta não encontrada
 
-  // 3. Regra de Assistir (Apenas na fase final, sem baralho) 
-  if (game.deck.length === 0 && game.table.length > 0) {
+  const cardIndex = hand.findIndex((c) => String(c.id) === String(cardId));
+  if (cardIndex === -1) return { game, valid: false, error: "Carta inválida." };
+
+  const playedCard = hand[cardIndex];
+
+  // Regra de Renúncia
+  if (game.deck.length === 0 && game.table.length === 1) {
     const leadCard = game.table[0].card;
-    // Se a carta jogada não for do mesmo naipe da carta de saída
-    if (card.suit !== leadCard.suit) {
-      // Verificar se o jogador tem cartas desse naipe na mão
-      const hasSuit = hand.some(c => c.suit === leadCard.suit);
-      if (hasSuit) {
-        return { game, valid: false, message: `É obrigado a assistir a ${leadCard.suit}!` };
-      }
+    if (playedCard.suit !== leadCard.suit && hand.some((c) => c.suit === leadCard.suit)) {
+      return { game, valid: false, error: "Regra: Deve assistir ao naipe!" };
     }
   }
 
-  // 4. Mover carta da mão para a mesa
-  const [played] = hand.splice(cardIndex, 1);
-  game.table.push({ playerId: userId, card: played });
+  // --- Executa a jogada ---
+  
+  // 1. Para o timer do jogador atual
+  clearGameTimeout(game);
 
-  // 5. Atualizar Turno
+  // 2. Move carta da mão para a mesa
+  hand.splice(cardIndex, 1);
+  game.table.push({ playerId: userId, card: playedCard });
+  
+  // 3. Lógica de transição de turno
   if (game.table.length === 1) {
-    // Se só há 1 carta, passa a vez ao outro jogador
     game.turnPlayerId = isP1 ? game.player2.id : game.player1.id;
-    // Reinicia timer para o próximo jogador
-    setGameTimeout(game, handleGameTimeout);
+    
+    // Inicia timer para o próximo jogador (se for multi)
+    checkAndStartTimer(game);
   } else {
-    // Vaza completa (2 cartas). Pausa o timer enquanto se espera pela resolução visual.
-    if (game.timer) clearTimeout(game.timer);
-    game.turnPlayerId = null; // Ninguém joga durante a pausa de resolução
+    // Vaza completa
+    game.turnPlayerId = null;
   }
 
   return { game, valid: true };
 };
 
+/**
+ * Resolve a vaza.
+ */
 export const resolveTrick = (gameId) => {
   const game = games.get(gameId);
   if (!game || game.table.length !== 2) return null;
 
-  const [play1, play2] = game.table; // play1 jogou primeiro, play2 respondeu
-  
-  // Determinar Vencedor da Vaza 
-  let winnerId = play1.playerId;
-  const c1 = play1.card;
-  const c2 = play2.card;
+  const [t1, t2] = game.table;
+  let trickWinnerId = t1.playerId;
 
-  if (c1.suit === c2.suit) {
-    // Mesmo naipe: ganha a carta mais alta
-    if (getCardPower(c2.rank) > getCardPower(c1.rank)) winnerId = play2.playerId;
-  } else {
-    // Naipes diferentes: se a segunda for trunfo, ganha a segunda
-    if (c2.suit === game.trumpSuit) winnerId = play2.playerId;
-    // Caso contrário, mantém-se o vencedor da primeira carta 
+  if (t1.card.suit === t2.card.suit) {
+    if (getCardPower(t2.card.rank) > getCardPower(t1.card.rank)) {
+        trickWinnerId = t2.playerId;
+    }
+  } else if (t2.card.suit === game.trumpSuit) {
+    trickWinnerId = t2.playerId;
   }
 
-  // Atribuir Pontos
-  const points = c1.value + c2.value;
-  if (winnerId === game.player1.id) game.player1_points += points;
-  else game.player2_points += points;
+  const trickPoints = t1.card.value + t2.card.value;
+  if (String(trickWinnerId) === String(game.player1.id)) {
+      game.player1_points += trickPoints;
+  } else {
+      game.player2_points += trickPoints;
+  }
 
-  // Comprar Cartas (Se o baralho não estiver vazio) 
   if (game.deck.length > 0) {
-    // O vencedor da vaza compra primeiro
-    const winnerHand = (winnerId === game.player1.id) ? game.player1Hand : game.player2Hand;
-    const loserHand = (winnerId === game.player1.id) ? game.player2Hand : game.player1Hand;
-    
-    if (game.deck.length > 0) winnerHand.push(game.deck.shift());
-    if (game.deck.length > 0) loserHand.push(game.deck.shift());
+    const isWinnerP1 = String(trickWinnerId) === String(game.player1.id);
+    const pWinnerHand = isWinnerP1 ? game.player1Hand : game.player2Hand;
+    const pLoserHand  = isWinnerP1 ? game.player2Hand : game.player1Hand;
+
+    pWinnerHand.push(game.deck.shift());
+    if (game.deck.length > 0) {
+        pLoserHand.push(game.deck.shift());
+    }
   }
 
-  // Limpar Mesa
   game.table = [];
-  
-  // O vencedor da vaza inicia a próxima
-  game.turnPlayerId = winnerId;
+  game.turnPlayerId = trickWinnerId;
 
-  // Verificar Fim de Jogo
-  // O jogo acaba quando não há cartas no baralho nem nas mãos 
-  if (game.deck.length === 0 && game.player1Hand.length === 0 && game.player2Hand.length === 0) {
-    game.status = "Ended";
-    
-    // Determinar vencedor da partida (>= 61 pontos)
-    if (game.player1_points > 60) game.winner = game.player1.id;
-    else if (game.player2_points > 60) game.winner = game.player2.id;
-    else game.winner = "Draw"; // Empate 
-    
+  // Verifica Fim da Ronda/Jogo
+  const handEmpty = game.player1Hand.length === 0 && game.player2Hand.length === 0;
+  
+  if (game.deck.length === 0 && handEmpty) {
+    if (game.player1_points > 60) {
+      const marks = game.player1_points === 120 ? 4 : game.player1_points >= 91 ? 2 : 1;
+      game.player1_marks += marks;
+    } else if (game.player2_points > 60) {
+      const marks = game.player2_points === 120 ? 4 : game.player2_points >= 91 ? 2 : 1;
+      game.player2_marks += marks;
+    }
+
+    const isMatchOver = game.isMatch ? (game.player1_marks >= 4 || game.player2_marks >= 4) : true;
+
+    if (isMatchOver) {
+      game.status = "Ended";
+      clearGameTimeout(game); 
+      
+      if (game.player1_marks > game.player2_marks) game.winner = game.player1.id;
+      else if (game.player2_marks > game.player1_marks) game.winner = game.player2.id;
+      else if (!game.isMatch && game.player1_points > game.player2_points) game.winner = game.player1.id;
+      else if (!game.isMatch && game.player2_points > game.player1_points) game.winner = game.player2.id;
+      else game.winner = "Draw";
+
+    } else {
+      game.status = "RoundEnded"; 
+      clearGameTimeout(game);
+    }
   } else {
-    // Se o jogo continua, inicia timer para o vencedor jogar
-    setGameTimeout(game, handleGameTimeout);
+    // Jogo continua: Reinicia o timer para o vencedor da vaza
+    checkAndStartTimer(game);
   }
 
   return game;
+};
+
+export const removeGame = (gameId) => {
+  const game = games.get(gameId);
+  if (game) {
+      clearGameTimeout(game);
+  }
+  return games.delete(gameId);
 };

@@ -1,39 +1,53 @@
 <template>
   <div class="min-h-screen bg-slate-50 font-sans text-slate-900 flex flex-col">
+    <NavBar v-if="!isGamePage" />
 
-    <NavBar />
-
-    <main class="flex-1 w-full max-w-[1920px] mx-auto">
-
+    <main
+      class="flex-1 w-full mx-auto"
+      :class="isGamePage ? 'h-[calc(100vh)]' : 'max-w-[1920px] p-4 md:p-6'"
+    >
       <RouterView v-slot="{ Component }">
-        <Transition name="fade" mode="out-in">
+        <Transition name="page-fade" mode="out-in">
           <component :is="Component" />
         </Transition>
       </RouterView>
-
     </main>
 
-    <footer class="py-6 text-center text-xs text-slate-400 border-t border-slate-200 mt-auto">
+    <footer
+      v-if="!isGamePage"
+      class="py-6 text-center text-[10px] uppercase tracking-widest text-slate-400 border-t border-slate-200 mt-auto bg-white"
+    >
       <p>&copy; 2025 Bisca DAD. Projeto Académico.</p>
     </footer>
 
+    <GlobalToaster />
   </div>
 </template>
 
 <script setup>
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
 import NavBar from '@/components/common/NavBar.vue'
-// O RouterView é injetado automaticamente pelo Vue Router
+import GlobalToaster from '@/components/common/GlobalToaster.vue'
+
+const route = useRoute()
+
+/**
+ * NF4: Verifica se a rota atual é a do jogo.
+ * Se for, removemos o padding e a navbar para máxima imersão (G3).
+ */
+const isGamePage = computed(() => route.name === 'game')
 </script>
 
 <style scoped>
-/* Animação suave entre páginas */
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease-in-out;
+/* NF5: Transição de página otimizada */
+.page-fade-enter-active,
+.page-fade-leave-active {
+  transition: opacity 0.25s ease-in-out;
 }
 
-.fade-enter-from,
-.fade-leave-to {
+.page-fade-enter-from,
+.page-fade-leave-to {
   opacity: 0;
 }
 </style>

@@ -1,145 +1,139 @@
 <template>
-  <div class="h-[calc(100vh-64px)] bg-slate-100 font-sans text-slate-800 flex flex-col relative overflow-hidden">
+  <div class="h-[calc(100vh-64px)] bg-slate-900 font-sans text-slate-100 flex flex-col relative overflow-hidden">
 
-    <div v-if="isLoading" class="flex-1 flex flex-col items-center justify-center">
-      <div class="animate-spin rounded-full h-16 w-16 border-4 border-slate-200 border-t-indigo-600"></div>
-      <p class="mt-4 text-slate-500 font-medium animate-pulse">A sincronizar tabuleiro...</p>
+    <div v-if="isLoading || !effectiveUserID" class="flex-1 flex flex-col items-center justify-center bg-slate-950 z-50">
+      <div class="relative w-20 h-20">
+        <div class="absolute inset-0 rounded-full border-4 border-indigo-500/20"></div>
+        <div class="absolute inset-0 rounded-full border-4 border-t-indigo-500 animate-spin"></div>
+      </div>
+      <p class="mt-6 text-indigo-400 font-black uppercase text-[10px] tracking-[0.2em] animate-pulse">Sincronizando Identidade...</p>
     </div>
 
-    <div
-      v-else-if="gameStatus === 'pending'"
-      class="flex-1 flex flex-col items-center justify-center p-4 bg-slate-50 animate-in fade-in duration-500"
-    >
-      <div class="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 p-8 text-center relative overflow-hidden">
-        <div class="absolute top-0 left-0 w-full h-2 bg-indigo-500 animate-pulse"></div>
-
-        <div class="mx-auto bg-indigo-50 p-4 rounded-full w-24 h-24 flex items-center justify-center mb-6">
+    <div v-else-if="gameStatus === 'pending'" class="flex-1 flex flex-col items-center justify-center p-6 relative">
+      <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,var(--tw-gradient-stops))] from-indigo-900/20 via-slate-900 to-slate-950 -z-10"></div>
+      <div class="w-full max-w-md bg-white rounded-[2.5rem] shadow-2xl p-10 text-center relative border border-white/10">
+        <div class="mx-auto bg-indigo-50 w-24 h-24 rounded-3xl flex items-center justify-center mb-8 rotate-3 shadow-inner">
           <span class="text-5xl animate-bounce">⏳</span>
         </div>
-
-        <h2 class="text-2xl font-bold text-slate-800 mb-2">À espera de oponente...</h2>
-        <p class="text-slate-500 font-medium mb-1">
-          Bisca de {{ game?.type || '?' }}
-          <span v-if="game?.match_id" class="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full ml-2">PARTIDA</span>
-        </p>
-        <p class="text-xs text-slate-400 mb-8 font-mono">ID da Sala: #{{ game?.id }}</p>
-
-        <button
-          @click="quitGameAndGoLobby"
-          class="w-full py-3 border-2 border-slate-100 hover:border-red-100 text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors font-bold"
-        >
-          Cancelar e Voltar
-        </button>
+        <h2 class="text-2xl font-black text-slate-900 mb-2 tracking-tight">À espera de um craque...</h2>
+        <button @click="quitGameAndGoLobby" class="w-full py-4 bg-slate-900 text-white rounded-2xl font-bold uppercase tracking-widest text-xs">Cancelar Procura</button>
       </div>
     </div>
 
-    <div v-else-if="gameStatus === 'playing' || gameStatus === 'ended'" class="flex-1 relative w-full h-full">
+    <div v-else-if="['playing', 'setup', 'ended', 'intermission'].includes(gameStatus)" class="flex-1 relative w-full h-full flex flex-col">
 
       <GameBoard
         :game="game"
-        :myID="authStore.user?.id"
+        :myID="effectiveUserID"
         :opponentName="opponentName"
+        :isPaused="gameStatus === 'setup' || gameStatus === 'intermission'"
         @play-card="handlePlayCard"
+        @resign="handleResign"
+        class="flex-1 transition-all duration-500"
+        :class="{ 'blur-sm scale-95 opacity-50': gameStatus === 'intermission' }"
       />
 
+      <Transition name="fade">
+        <div v-if="gameStatus === 'intermission'" class="absolute inset-0 z-40 flex flex-col items-center justify-center bg-slate-900/80 backdrop-blur-md">
+          <div class="bg-white text-slate-900 p-8 rounded-3xl shadow-2xl text-center max-w-sm w-full mx-6 animate-in zoom-in-90 duration-300">
+            <div class="mb-4 flex justify-center">
+              <span class="text-4xl animate-spin">🔄</span>
+            </div>
+            <h3 class="text-2xl font-black uppercase tracking-tight mb-2">Fim da Ronda</h3>
+            <p class="text-slate-500 font-medium text-sm mb-6">A baralhar e a trocar de campo...</p>
+
+            <div class="bg-slate-100 rounded-xl p-4 flex justify-between items-center border border-slate-200">
+                <div class="text-center">
+                    <p class="text-[10px] font-black uppercase text-slate-400">Tu</p>
+                    <p class="text-2xl font-black text-indigo-600">{{ myMarks }}</p>
+                </div>
+                <div class="text-slate-300 font-black text-xs uppercase tracking-widest">Marcas</div>
+                <div class="text-center">
+                    <p class="text-[10px] font-black uppercase text-slate-400">Oponente</p>
+                    <p class="text-2xl font-black text-rose-500">{{ opMarks }}</p>
+                </div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+
       <MatchSetup
-        v-if="isMatch && (showStakeModal || incomingProposal)"
-        :current-stake="Number(game?.stake || 1)"
+        v-if="isMatch && (gameStatus === 'setup' || incomingProposal)"
+        :current-stake="Number(game?.stake || 3)"
         :user-balance="Number(authStore.user?.coins_balance || 0)"
         :opponent-name="opponentName"
-        :incoming-proposal="incomingProposal?.amount"
+        :incoming-proposal="gameStore.incomingStakeProposal?.amount"
+        :is-ready="isReady"
+        :can-propose="gameStore.canIProposeStake"
+        :waiting-for-opponent="isWaitingForDecision"
         @propose-stake="handleProposeStake"
         @accept-proposal="handleAnswerProposal(true)"
         @reject-proposal="handleAnswerProposal(false)"
-        @close="showStakeModal = false"
-        class="absolute inset-0 z-40"
+        @ready="handleReady"
       />
 
-      <button
-        v-if="isMatch && !showStakeModal && !incomingProposal && gameStatus === 'playing'"
-        @click="showStakeModal = true"
-        class="absolute top-24 right-4 md:right-8 bg-indigo-600 hover:bg-indigo-700 text-white p-3 rounded-full shadow-lg z-30 transition-transform hover:scale-110"
-        title="Aumentar Aposta"
-      >
-        <span class="text-xl">💰</span>
-      </button>
+      <Transition name="result">
+        <div v-if="gameResult" class="fixed inset-0 bg-slate-950/90 flex items-center justify-center z-[100] backdrop-blur-xl p-6">
+          <div class="w-full max-w-md bg-white rounded-[3rem] shadow-2xl overflow-hidden">
 
-    </div>
-
-    <div v-else class="flex flex-col items-center justify-center min-h-[50vh] gap-4">
-      <h1 class="text-xl font-bold text-slate-400">Estado de jogo desconhecido.</h1>
-      <button @click="quitGameAndGoLobby" class="px-6 py-2 bg-slate-800 text-white rounded-lg">
-        Voltar ao Lobby
-      </button>
-    </div>
-
-    <Transition name="modal">
-      <div
-        v-if="gameResult"
-        class="fixed inset-0 bg-slate-900/80 flex items-center justify-center z-100 backdrop-blur-sm p-4"
-      >
-        <div
-          class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden transform transition-all"
-          :class="gameResult.isWinner ? 'ring-8 ring-yellow-400/30' : 'ring-8 ring-slate-600/30'"
-        >
-          <div class="p-8 text-center relative overflow-hidden" :class="gameResult.isWinner ? 'bg-yellow-50' : (gameResult.isDraw ? 'bg-slate-50' : 'bg-red-50')">
-            <div class="text-7xl mb-4 filter drop-shadow-lg transform hover:scale-110 transition-transform duration-500 cursor-default">
-              {{ gameResult.isWinner ? '🏆' : (gameResult.isDraw ? '🤝' : '💀') }}
+            <div class="pt-12 pb-8 px-8 text-center" :class="gameResult.isWinner ? 'bg-amber-50' : 'bg-slate-50'">
+              <div class="text-8xl mb-6 scale-110 drop-shadow-2xl">
+                {{ gameResult.isWinner ? '🏆' : gameResult.isDraw ? '🤝' : '💀' }}
+              </div>
+              <h2 class="text-4xl font-black uppercase tracking-tighter mb-2" :class="gameResult.isWinner ? 'text-amber-600' : 'text-slate-800'">
+                {{ gameResult.isWinner ? 'Vitória!' : gameResult.isDraw ? 'Empate' : 'Derrota' }}
+              </h2>
+              <p class="text-[10px] font-black tracking-widest uppercase text-slate-400">
+                {{ isMatch ? 'Match Finalizado' : 'Jogo Standalone' }}
+              </p>
             </div>
 
-            <h2 class="text-4xl font-black uppercase tracking-widest mb-2"
-               :class="gameResult.isWinner ? 'text-yellow-600' : (gameResult.isDraw ? 'text-slate-600' : 'text-red-700')">
-              {{ gameResult.isWinner ? 'VITÓRIA!' : (gameResult.isDraw ? 'EMPATE' : 'DERROTA') }}
-            </h2>
+            <div class="px-10 py-8 border-y border-slate-100 bg-white">
+              <div class="flex justify-around items-center mb-6">
+                <div class="text-center">
+                  <p class="text-[9px] font-black text-slate-400 uppercase mb-2">Tu</p>
+                  <p class="text-6xl font-black text-slate-900">
+                    {{ isMatch ? gameResult.myMarks : gameResult.myPoints }}
+                  </p>
+                </div>
+                <div class="text-slate-200 text-3xl font-thin">{{ isMatch ? 'MARCAS' : 'PONTOS' }}</div>
+                <div class="text-center">
+                  <p class="text-[9px] font-black text-slate-400 uppercase mb-2">{{ opponentName }}</p>
+                  <p class="text-6xl font-black text-slate-900">
+                    {{ isMatch ? gameResult.opMarks : gameResult.opPoints }}
+                  </p>
+                </div>
+              </div>
 
-            <p class="font-bold text-lg opacity-75 text-slate-600">
-              {{ gameResult.type }}
-            </p>
-
-            <div v-if="gameResult.earnedMarks > 0" class="mt-3 inline-flex items-center gap-2 bg-white/60 px-4 py-1 rounded-full border border-black/5 shadow-sm">
-              <span class="text-yellow-600">⭐</span>
-              <span class="font-bold text-slate-800">+{{ gameResult.earnedMarks }} Marcas</span>
+              <div v-if="isMatch" class="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                <p class="text-[8px] font-black text-slate-400 uppercase text-center mb-2 tracking-widest">Última Ronda (Pontos)</p>
+                <div class="flex justify-between px-6 font-mono font-bold text-slate-600 text-sm">
+                  <span>{{ gameResult.myPoints }} pts</span>
+                  <span class="text-slate-300">|</span>
+                  <span>{{ gameResult.opPoints }} pts</span>
+                </div>
+              </div>
             </div>
 
-            <p v-if="gameResult.reason" class="text-xs text-red-500 font-bold mt-4 bg-red-100 px-2 py-1 rounded inline-block">
-              {{ gameResult.reason }}
-            </p>
-          </div>
+            <div class="p-8 bg-white flex flex-col gap-3">
+              <button @click="playAgain" class="w-full py-5 rounded-2xl text-white font-black bg-indigo-600 hover:bg-indigo-700 shadow-lg active:scale-95 transition-all">
+                JOGAR NOVAMENTE
+              </button>
 
-          <div class="grid grid-cols-2 divide-x divide-slate-100 border-t border-b border-slate-100 bg-white">
-            <div class="p-6 text-center">
-              <span class="block text-[10px] font-bold uppercase text-slate-400 mb-1 tracking-widest">Tu</span>
-              <span class="text-4xl font-black" :class="gameResult.isWinner ? 'text-green-600' : 'text-slate-800'">
-                {{ gameResult.myPoints }}
-              </span>
+              <button @click="quitGameAndGoLobby" class="w-full py-4 rounded-2xl text-slate-500 font-bold bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all">
+                {{ isSinglePlayer ? 'VOLTAR AO MENU' : 'VOLTAR AO LOBBY' }}
+              </button>
             </div>
-            <div class="p-6 text-center">
-              <span class="block text-[10px] font-bold uppercase text-slate-400 mb-1 tracking-widest">{{ opponentName }}</span>
-              <span class="text-4xl font-black" :class="!gameResult.isWinner && !gameResult.isDraw ? 'text-green-600' : 'text-slate-800'">
-                {{ gameResult.opPoints }}
-              </span>
-            </div>
-          </div>
-
-          <div class="p-6 bg-white flex flex-col gap-3">
-            <button
-              @click="quitGameAndGoLobby"
-              class="w-full py-4 rounded-xl text-lg font-bold shadow-lg transition-transform active:scale-[0.98] text-white"
-              :class="gameResult.isWinner ? 'bg-yellow-500 hover:bg-yellow-600' : 'bg-slate-800 hover:bg-slate-900'"
-            >
-              Voltar ao Lobby
-            </button>
           </div>
         </div>
-      </div>
-    </Transition>
-
+      </Transition>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useGameStore } from '@/stores/game'
 import { useAuthStore } from '@/stores/auth'
 import socketService from '@/services/socket'
@@ -152,125 +146,156 @@ const gameStore = useGameStore()
 const authStore = useAuthStore()
 
 const isLoading = ref(true)
-const showStakeModal = ref(false)
+const isReady = ref(false)
 
-// --- COMPUTED STATE ---
+// --- PROPRIEDADES COMPUTADAS ---
 
-// Store usa 'activeMultiplayerGame' (consistência com store/game.js)
 const game = computed(() => gameStore.activeMultiplayerGame)
 const gameResult = computed(() => gameStore.gameResult)
-const isMatch = computed(() => gameStore.isMatch)
+const isMatch = computed(() => !!gameStore.isMatch)
 const incomingProposal = computed(() => gameStore.incomingStakeProposal)
+const isSinglePlayer = computed(() => game.value?.mode === 'single')
 
-// Normalizar estado do jogo vindo do backend/socket
+const isWaitingForDecision = computed(() => {
+  return !!game.value?.pendingStake && !gameStore.incomingStakeProposal
+})
+
+const effectiveUserID = computed(() => {
+  return authStore.user?.id || `anon-${socketService.socket?.id}`
+})
+
 const gameStatus = computed(() => {
-  const s = game.value?.status
-  if (!s) return null
+  if (!game.value?.status) return null
+  const s = game.value.status.toLowerCase()
 
-  // Mapear status do Laravel (Enum: 'Pending', 'PL', 'E', etc)
-  const lower = s.toLowerCase()
-  if (lower === 'pending' || lower === 'pe') return 'pending'
-  if (lower === 'playing' || lower === 'pl') return 'playing'
-  if (lower === 'ended' || lower === 'e' || lower === 'interrupted' || lower === 'i') return 'ended'
+  if (['pending', 'pe'].includes(s)) return 'pending'
+  if (s === 'setup') return 'setup'
 
-  return 'unknown'
+  // DETEÇÃO DO ESTADO DE TRANSIÇÃO (ENTRE RONDAS)
+  if (s === 'roundended') return 'intermission'
+
+  if (['playing', 'pl'].includes(s)) return 'playing'
+
+  return 'ended'
 })
 
 const opponentName = computed(() => {
   if (!game.value) return 'Oponente'
-  const myId = authStore.user?.id
-
-  // Verificar se sou P1 ou P2 para pegar o nome do outro
-  // Nota: o objeto user pode vir como 'player1' (objeto) ou precisar de lookup se só vier ID
-  if (Number(game.value.player1_user_id) === Number(myId) || game.value.player1?.id === myId) {
-    return game.value.player2?.nickname || game.value.player2?.name || 'A aguardar...'
-  } else {
-    return game.value.player1?.nickname || game.value.player1?.name || 'Criador'
-  }
+  const myId = String(effectiveUserID.value)
+  const opp = String(game.value.player1?.id) === myId ? game.value.player2 : game.value.player1
+  return opp?.nickname || 'Oponente'
 })
 
-// --- ACTIONS ---
+// Helpers para o placar do Modal de Transição
+const myMarks = computed(() => {
+    if (!game.value) return 0
+    return String(game.value.player1?.id) === String(effectiveUserID.value)
+        ? game.value.player1_marks
+        : game.value.player2_marks
+})
 
-const handlePlayCard = (card) => {
-  if (game.value?.id) {
-    socketService.playCard(game.value.id, card)
+const opMarks = computed(() => {
+    if (!game.value) return 0
+    return String(game.value.player1?.id) === String(effectiveUserID.value)
+        ? game.value.player2_marks
+        : game.value.player1_marks
+})
+
+// --- AÇÕES DO JOGO (SOCKET) ---
+
+const handlePlayCard = (cardId) => {
+  if (game.value?.id) socketService.playCard(game.value.id, cardId)
+}
+
+const handleResign = () => {
+  if (window.confirm('Ao desistir, o oponente ganha a vitória máxima. Confirmas?')) {
+    socketService.resignGame(game.value?.id)
   }
 }
 
-// Lógica de Apostas (Match)
 const handleProposeStake = (amount) => {
-  if (game.value?.id) {
-    socketService.proposeStake(game.value.id, amount)
-    showStakeModal.value = false // Fecha modal local, espera resposta
-  }
+  if (game.value?.id) socketService.proposeStake(game.value.id, amount)
 }
 
 const handleAnswerProposal = (accepted) => {
-  if (game.value?.id) {
-    socketService.answerProposal(game.value.id, accepted)
-    // A store limpará o incomingProposal quando o socket receber confirmação
+  if (game.value?.id) socketService.answerProposal(game.value.id, accepted)
+}
+
+const handleReady = () => {
+  isReady.value = true
+  socketService.emitReady(game.value?.id)
+}
+
+// --- NAVEGAÇÃO E LIMPEZA ---
+
+const handleSafeExit = (callback) => {
+  if (['playing', 'setup', 'intermission'].includes(gameStatus.value) && !isSinglePlayer.value) {
+    if (window.confirm('Partida em curso! Sair agora conta como derrota. Continuar?')) {
+      socketService.resignGame(game.value?.id)
+      gameStore.resetState()
+      callback()
+    }
+  }
+  else {
+    if (gameStatus.value === 'pending') socketService.cancelGame(game.value?.id)
+    gameStore.resetState()
+    callback()
   }
 }
 
 const quitGameAndGoLobby = () => {
-  // Se estiver Pendente, cancelamos no servidor
-  if (gameStatus.value === 'pending' && game.value?.id) {
-     socketService.cancelGame(game.value.id)
-  }
-
-  gameStore.resetState()
-  router.push('/lobby')
+    handleSafeExit(() => {
+        router.push(isSinglePlayer.value ? '/' : '/lobby')
+    })
 }
 
-// --- LIFECYCLE ---
-
-onMounted(async () => {
-  // 1. Garantir Socket
-  socketService.init()
-
-  // 2. Verificar se existe jogo na Store
-  if (!gameStore.activeMultiplayerGame) {
-    // 2a. Se não existe, o user pode ter feito F5.
-    // Tentar recuperar pedindo ao servidor "qual o meu jogo atual?"
-    // Como o socket.init() já faz 'join' e 'get-games', se o servidor enviar 'game-start' ou 'game-recover',
-    // a store será populada. Vamos dar um pequeno delay.
-
-    // Se após 2 segundos não houver jogo, voltamos ao lobby.
-    setTimeout(() => {
-        if (!gameStore.activeMultiplayerGame) {
-            console.warn("Nenhum jogo ativo encontrado. A redirecionar...")
-            router.replace('/lobby')
-        } else {
-            isLoading.value = false
-        }
-    }, 1500)
+const playAgain = () => {
+  if (isSinglePlayer.value) {
+      const type = game.value.type
+      gameStore.resetState()
+      socketService.createGame({ mode: 'single', type: type, isMatch: false })
   } else {
-    isLoading.value = false
+      gameStore.resetState()
+      router.push('/lobby')
   }
+}
+
+// --- CICLO DE VIDA E WATCHERS ---
+
+onMounted(() => {
+  socketService.init()
+  if (gameStore.activeMultiplayerGame) isLoading.value = false
 })
 
-// Watch para fechar loadings quando o jogo chega
-watch(
-  () => gameStore.activeMultiplayerGame,
-  (val) => {
-    if (val) isLoading.value = false
-  }
-)
+onBeforeRouteLeave((to, from, next) => {
+  if (gameResult.value || !game.value) return next()
+  handleSafeExit(() => next())
+})
 
-onUnmounted(() => {
-  // Não fazemos resetState() aqui automaticamente para permitir F5,
-  // mas idealmente limpamos se sairmos via navegação (botão Voltar)
+watch(() => gameStore.activeMultiplayerGame, (val) => {
+  if (val) isLoading.value = false
+}, { immediate: true })
+
+watch(() => game.value?.status, (newStatus) => {
+  // Se começou uma nova ronda, reset ao estado local
+  if (['Playing', 'PL'].includes(newStatus)) {
+    isReady.value = false
+    gameStore.incomingStakeProposal = null
+  }
 })
 </script>
 
 <style scoped>
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity 0.3s ease;
+.result-enter-active,
+.fade-enter-active,
+.fade-leave-active {
+  transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.modal-enter-from,
-.modal-leave-to {
+.result-enter-from,
+.fade-enter-from,
+.fade-leave-to {
   opacity: 0;
+  transform: scale(0.95);
 }
 </style>

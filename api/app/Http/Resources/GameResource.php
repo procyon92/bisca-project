@@ -4,27 +4,59 @@ namespace App\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Carbon\Carbon;
 
 class GameResource extends JsonResource
 {
     /**
-     * Transform the resource into an array.
+     * G4/NF2: Transforma o modelo Game num array JSON formatado.
+     * Garante a consistência dos dados para o frontend em Vue.js.
+     *
+     * @return array<string, mixed>
      */
     public function toArray(Request $request): array
     {
         return [
             'id' => $this->id,
-            'type' => $this->type, // '3' ou '9'
-            'difficulty' => $this->type, // Alias para frontend compatibility
+
+            // Tipo de jogo: '3' para Bisca de 3 ou '9' para Bisca de 9
+            'type' => (string) $this->type,
+
+            // Estado do jogo: 'Pending', 'Playing', 'Ended', 'Interrupted'
             'status' => $this->status,
-            'player1' => new UserResource($this->player1), // Assume que tens relação no Model
-            'player2' => new UserResource($this->player2),
-            'winner' => new UserResource($this->winner),
-            'player1_points' => $this->player1_points,
-            'player2_points' => $this->player2_points,
-            'began_at' => $this->began_at,
-            'ended_at' => $this->ended_at,
-            'created_at' => $this->created_at,
+
+            // Relacionamentos protegidos via UserResource (NF7)
+            'player1' => new UserResource($this->whenLoaded('player1')),
+            'player2' => new UserResource($this->whenLoaded('player2')),
+            'winner' => new UserResource($this->whenLoaded('winner')),
+            'loser' => new UserResource($this->whenLoaded('loser')),
+
+            // Pontuação total (Soma deve ser sempre 120)
+            'player1_points' => (int) $this->player1_points,
+            'player2_points' => (int) $this->player2_points,
+            'is_draw' => (bool) $this->is_draw,
+
+            // Metadados temporais e duração total em segundos
+            'began_at' => $this->began_at ? Carbon::parse($this->began_at)->format('Y-m-d H:i:s') : null,
+            'ended_at' => $this->ended_at ? Carbon::parse($this->ended_at)->format('Y-m-d H:i:s') : null,
+            'total_time' => $this->total_time ? (float) $this->total_time : $this->calculateCurrentDuration(),
+
+            // Identificador da partida caso o jogo não seja standalone
+            'match_id' => $this->match_id,
+
+            // Campo para informações adicionais personalizadas
+            'custom' => $this->custom,
         ];
+    }
+
+    /**
+     * Calcula a duração em tempo real para jogos em progresso (NF5).
+     */
+    private function calculateCurrentDuration()
+    {
+        if ($this->began_at && !$this->ended_at) {
+            return Carbon::parse($this->began_at)->diffInSeconds(now());
+        }
+        return 0;
     }
 }

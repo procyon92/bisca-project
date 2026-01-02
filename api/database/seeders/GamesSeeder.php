@@ -18,7 +18,8 @@ class GamesSeeder extends Seeder
         return (12 * 60 * 60) / $totalPlayers + rand(0, 2000);
     }
 
-    private function nextGameDateTime(&$d, $filteredPlayers, $withinSameMatch = false) {
+    private function nextGameDateTime(&$d, $filteredPlayers, $withinSameMatch = false)
+    {
         if ($withinSameMatch) {
             $deltaSegundos = rand(300, 900);
         } else {
@@ -36,9 +37,9 @@ class GamesSeeder extends Seeder
         $allPlayers = DB::table('users')->where('type', 'P')->get();
         $sortedPlayers = $allPlayers->sortBy('created_at')->values();
 
-        $d = new \Carbon\Carbon($start);
+        $d = new Carbon($start);
         $d = $d->addDay();
-        $now = \Carbon\Carbon::now();
+        $now = Carbon::now();
         $this->command->info("Starting to create games");
 
         $games = [];
@@ -52,7 +53,8 @@ class GamesSeeder extends Seeder
 
         while ($d->lte($now)) {
             $i++;
-            if (($filteredPlayers === null) || ($nextCreatedAt === null) ||
+            if (
+                ($filteredPlayers === null) || ($nextCreatedAt === null) ||
                 ($d->gte($nextCreatedAt))
             ) {
                 $filteredPlayers = $allPlayers->filter(function ($value) use ($d) {
@@ -61,12 +63,12 @@ class GamesSeeder extends Seeder
                 $nextCreatedAtPlayer = $sortedPlayers->first(function ($value) use ($d) {
                     return $d->lte($value->created_at);
                 });
-                $nextCreatedAt = $nextCreatedAtPlayer ? $nextCreatedAtPlayer->created_at : new \Carbon\Carbon('9999-12-31');
+                $nextCreatedAt = $nextCreatedAtPlayer ? $nextCreatedAtPlayer->created_at : new Carbon('9999-12-31');
                 $filteredPlayersIds = $filteredPlayers->pluck('id')->toArray();
             }
 
             // Only creates games or matches when there are enough players
-            if ($filteredPlayersIds === null || empty($filteredPlayersIds) || count($filteredPlayersIds) <2) {
+            if ($filteredPlayersIds === null || empty($filteredPlayersIds) || count($filteredPlayersIds) < 2) {
                 $this->nextGameDateTime($d, $filteredPlayers);
                 continue;
             }
@@ -81,17 +83,21 @@ class GamesSeeder extends Seeder
             }
             $match = null;
             if (rand(1, $this->ratioStandaloneToMatch) === 1) {
-                $match = $this->newMatch($filteredPlayers, $userIDPlayer1, $userIDPlayer2, $d);
+                $matchData = $this->newMatch($filteredPlayers, $userIDPlayer1, $userIDPlayer2, $d);
+
+                $matchData['id'] = DB::table('matches')->insertGetId($matchData);
+
                 $playersMarks = [0, 0];
                 $playersPoints = [0, 0];
-                while($playersMarks[0] < 4 && $playersMarks[1] <4) {
-                    $newGame = $this->newGame($filteredPlayers, $match, $userIDPlayer1, $userIDPlayer2, $d);
+
+                while ($playersMarks[0] < 4 && $playersMarks[1] < 4) {
+                    $newGame = $this->newGame($filteredPlayers, $matchData, $userIDPlayer1, $userIDPlayer2, $d);
                     $games[] = $newGame;
                     $playersPoints[0] += $newGame['player1_points'];
                     $playersPoints[1] += $newGame['player2_points'];
                     if ($newGame['player1_points'] > $newGame['player2_points']) {
                         if ($newGame['player1_points'] >= 120) {
-                            $playersMarks[0]+= 4;
+                            $playersMarks[0] += 4;
                         } elseif ($newGame['player1_points'] >= 91) {
                             $playersMarks[0] += 2;
                         } else {
@@ -99,7 +105,7 @@ class GamesSeeder extends Seeder
                         }
                     } elseif ($newGame['player2_points'] > $newGame['player1_points']) {
                         if ($newGame['player2_points'] >= 120) {
-                            $playersMarks[1]+= 4;
+                            $playersMarks[1] += 4;
                         } elseif ($newGame['player2_points'] >= 91) {
                             $playersMarks[1] += 2;
                         } else {
@@ -107,10 +113,11 @@ class GamesSeeder extends Seeder
                         }
                     }
                 }
-                $this->updateMatchWinner($match, $playersMarks[0], $playersMarks[1], $playersPoints[0], $playersPoints[1], $d);
-                $matches[] = $match;
+                $this->updateMatchWinner($matchData, $playersMarks[0], $playersMarks[1], $playersPoints[0], $playersPoints[1], $d);
+                $idToUpdate = $matchData['id'];
+                unset($matchData['id']);
             } else {
-                $newGame = $this->newGame($filteredPlayers, $match, $userIDPlayer1, $userIDPlayer2, $d);
+                $newGame = $this->newGame($filteredPlayers, null, $userIDPlayer1, $userIDPlayer2, $d);
                 $games[] = $newGame;
             }
 
@@ -141,19 +148,19 @@ class GamesSeeder extends Seeder
     }
 
     private $matchID = 0;
-    private function newMatch($filteredPlayers,$user1, $user2, $d)
+    private function newMatch($filteredPlayers, $user1, $user2, $d)
     {
         $this->matchID++;
         $this->nextGameDateTime($d, $filteredPlayers);
         return [
-            'id' => $this->matchID,
-            'type' => random_int(1,2) == 1 ? '3' : '9',
+            // 'id' => $this->matchID,
+            'type' => random_int(1, 2) == 1 ? '3' : '9',
             'player1_user_id' => $user1,
             'player2_user_id' => $user2,
             'winner_user_id' => null,
             'loser_user_id' => null,
             'status' => 'Ended',
-            'stake' => random_int(1,4) > 1 ? 3 : random_int(4,100),
+            'stake' => random_int(1, 4) > 1 ? 3 : random_int(4, 100),
             'began_at' => $d->copy(),
             'ended_at' => null,
             'total_time' => null,
@@ -186,7 +193,7 @@ class GamesSeeder extends Seeder
         $pointsUser1 = 60;
         $pointsUser2 = 60;
         // if random == 1 it is a draw
-        if (random_int(1,30) > 1) {
+        if (random_int(1, 30) > 1) {
             $pointsUser1 = rand(0, 120);
             $pointsUser2 = 120 - $pointsUser1;
         }
@@ -194,7 +201,7 @@ class GamesSeeder extends Seeder
         $d->addSeconds($duration);
 
         return [
-            'id' => $this->gameID,
+            // 'id' => $this->gameID,
             'type' => $match ? $match['type'] : (random_int(1, 2) == 1 ? '3' : '9'),
             'match_id' => $match ? $match['id'] : null,
             'player1_user_id' => $user1,

@@ -1,82 +1,109 @@
 <template>
   <div class="flex flex-col min-h-[80vh] bg-slate-50 p-4 md:p-8">
-    <Card class="w-full max-w-5xl mx-auto shadow-lg border-t-4 border-t-yellow-500 bg-white">
+    <Card class="w-full max-w-5xl mx-auto shadow-lg border-t-4 bg-white transition-all duration-500"
+      :class="isAdminMode ? 'border-t-slate-900' : 'border-t-yellow-500'">
 
       <CardHeader>
         <div class="flex flex-col md:flex-row items-center justify-between gap-4">
           <div>
             <CardTitle class="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <span>📒</span> Histórico de Movimentos
+              <span>{{ isAdminMode ? '🛡️' : '📒' }}</span> 
+              {{ isAdminMode ? 'Auditoria Financeira Global' : 'Histórico de Movimentos' }}
             </CardTitle>
-            <CardDescription>Consulta o extrato de todas as tuas moedas.</CardDescription>
+            <CardDescription>
+              {{ isAdminMode ? 'Rastreio de todas as transações de moedas na plataforma.' : 'Consulta o extrato detalhado de todas as tuas moedas.' }}
+            </CardDescription>
           </div>
 
-          <div class="bg-yellow-50 px-5 py-3 rounded-xl border border-yellow-200 shadow-sm flex flex-col items-center md:items-end">
-            <span class="text-xs font-bold text-yellow-700 uppercase tracking-wider">Saldo Atual</span>
+          <div v-if="!isAdminMode" class="bg-yellow-50 px-5 py-3 rounded-xl border border-yellow-200 shadow-sm flex flex-col items-center md:items-end">
+            <span class="text-[10px] font-bold text-yellow-700 uppercase tracking-widest">Saldo Disponível</span>
             <div class="flex items-center gap-2">
               <span class="text-3xl font-black text-yellow-600 font-mono">{{ authStore.user?.coins_balance ?? 0 }}</span>
               <span class="text-2xl">💰</span>
             </div>
           </div>
+          
+          <div v-else class="bg-slate-900 text-white text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-widest">
+            Modo Auditoria
+          </div>
         </div>
       </CardHeader>
 
-      <CardContent class="p-0">
+      <CardContent class="p-0 relative min-h-[400px]">
+        <LoadingFeedback 
+          :visible="isLoading" 
+          :text="isAdminMode ? 'A carregar registos financeiros...' : 'A atualizar o teu extrato...'"
+          size="lg"
+          class-name="py-20"
+        />
 
-        <div v-if="isLoading" class="py-12 text-center text-slate-500">
-           <div class="animate-spin h-8 w-8 border-4 border-yellow-200 border-t-yellow-600 rounded-full mx-auto mb-4"></div>
-           <span class="font-medium animate-pulse">A atualizar extrato...</span>
-        </div>
-
-        <div v-else-if="transactions.length === 0" class="py-16 text-center text-slate-400">
+        <div v-if="!isLoading && (!transactions || transactions.length === 0)" class="py-16 text-center text-slate-400">
            <span class="text-5xl block mb-4">🪙</span>
-           <p>Ainda não tens movimentos na tua conta.</p>
+           <p>Nenhum movimento registado.</p>
         </div>
 
-        <div v-else>
+        <div v-else-if="!isLoading">
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-left text-slate-500">
-              <thead class="text-xs text-slate-500 uppercase bg-slate-50 border-b font-bold">
+              <thead class="text-[10px] text-slate-400 uppercase bg-slate-50/50 border-b font-black tracking-widest">
                 <tr>
-                  <th scope="col" class="px-6 py-4 w-1/4">Data</th>
-                  <th scope="col" class="px-6 py-4 w-1/2">Descrição</th>
-                  <th scope="col" class="px-6 py-4 text-right w-1/4">Valor</th>
+                  <th scope="col" class="px-6 py-4">Data e Hora</th>
+                  <th v-if="isAdminMode" scope="col" class="px-6 py-4">Utilizador</th>
+                  <th scope="col" class="px-6 py-4">Detalhes do Movimento</th>
+                  <th scope="col" class="px-6 py-4 text-right">Valor</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                <tr
-                  v-for="t in transactions"
-                  :key="t.id"
-                  class="bg-white hover:bg-slate-50 transition-colors"
-                >
+                <tr v-for="t in transactions" :key="t.id" class="bg-white hover:bg-slate-50 transition-colors">
                   <td class="px-6 py-4 whitespace-nowrap">
-                    <div class="font-medium text-slate-900">
-                      {{ new Date(t.transaction_datetime).toLocaleDateString('pt-PT') }}
+                    <div class="font-bold text-slate-900">
+                      {{ t.datetime ? new Date(t.datetime).toLocaleDateString('pt-PT') : '---' }}
                     </div>
-                    <div class="text-xs text-slate-400">
-                      {{ new Date(t.transaction_datetime).toLocaleTimeString('pt-PT', { hour: '2-digit', minute:'2-digit' }) }}
+                    <div class="text-[10px] text-slate-400 font-black uppercase tracking-tighter">
+                      {{ t.datetime ? new Date(t.datetime).toLocaleTimeString('pt-PT', { hour: '2-digit', minute:'2-digit' }) : '' }}
+                    </div>
+                  </td>
+
+                  <td v-if="isAdminMode" class="px-6 py-4">
+                    <div class="flex flex-col">
+                      <span class="font-bold text-slate-700">{{ t.user?.nickname || t.user?.name || 'Sistema' }}</span>
+                      <span class="text-[9px] text-slate-400 font-mono">{{ t.user?.email }}</span>
                     </div>
                   </td>
 
                   <td class="px-6 py-4">
-                    <span
-                      class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border"
-                      :class="getTypeStyle(t.type)"
-                    >
-                      {{ formatTypeName(t.type) }}
-                    </span>
+                    <div class="flex flex-col gap-1">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span
+                          class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-black border uppercase tracking-tighter"
+                          :class="getTypeStyle(t)"
+                        >
+                          {{ formatTypeName(t) }}
+                        </span>
 
-                    <span v-if="t.game_id" class="ml-2 text-xs text-slate-400">
-                      Jogo #{{ t.game_id }}
-                    </span>
-                    <span v-if="t.match_id" class="ml-2 text-xs text-slate-400">
-                      Partida #{{ t.match_id }}
-                    </span>
+                        <span v-if="t.purchase_details" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold border border-slate-200">
+                          <span v-if="t.purchase_details.payment_type === 'VISA'">💳</span>
+                          <span v-else-if="t.purchase_details.payment_type === 'MBWAY'">📱</span>
+                          <span v-else-if="t.purchase_details.payment_type === 'PAYPAL'">🅿️</span>
+                          {{ t.purchase_details.payment_type }}
+                        </span>
+                      </div>
+
+                      <div class="mt-1">
+                        <p v-if="t.purchase_details" class="text-[10px] text-slate-400 font-mono italic">
+                          Ref: {{ t.purchase_details.payment_reference }}
+                        </p>
+                        <div v-if="t.game_id || t.match_id" class="flex gap-2">
+                          <span v-if="t.game_id" class="text-[10px] text-indigo-500 font-black uppercase tracking-tighter">Jogo #{{ t.game_id }}</span>
+                          <span v-if="t.match_id" class="text-[10px] text-purple-500 font-black uppercase tracking-tighter">Partida #{{ t.match_id }}</span>
+                        </div>
+                      </div>
+                    </div>
                   </td>
 
                   <td class="px-6 py-4 text-right">
                     <span
-                      class="font-mono font-bold text-lg"
+                      class="font-mono font-black text-lg"
                       :class="t.coins > 0 ? 'text-green-600' : 'text-red-600'"
                     >
                       {{ t.coins > 0 ? '+' : '' }}{{ t.coins }} 💰
@@ -89,22 +116,21 @@
 
           <div class="p-4 border-t border-slate-100 bg-slate-50/50">
             <Pagination
-              v-if="pagination.last_page > 1"
               :current-page="pagination.current_page"
               :last-page="pagination.last_page"
               :total="pagination.total"
               :from="pagination.from"
               :to="pagination.to"
-              @page-change="changePage"
+              @page-change="fetchTransactions"
             />
           </div>
         </div>
       </CardContent>
 
       <CardFooter class="pt-6 border-t bg-slate-50 rounded-b-lg">
-        <Button variant="outline" @click="$router.push('/profile')" class="flex gap-2 text-slate-600">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-          Voltar ao Perfil
+        <Button variant="outline" @click="isAdminMode ? $router.push('/admin') : $router.push('/profile')" class="flex gap-2 text-slate-600 font-bold text-xs">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m15 18-6-6 6-6"/></svg>
+          {{ isAdminMode ? 'VOLTAR AO DASHBOARD' : 'VOLTAR AO PERFIL' }}
         </Button>
       </CardFooter>
     </Card>
@@ -115,9 +141,14 @@
 import { ref, onMounted } from 'vue'
 import { useAPIStore } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import LoadingFeedback from '@/components/common/LoadingSpinner.vue'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import Pagination from '@/components/common/Pagination.vue'
+
+const props = defineProps({
+  isAdminMode: { type: Boolean, default: false }
+})
 
 const apiStore = useAPIStore()
 const authStore = useAuthStore()
@@ -126,24 +157,25 @@ const transactions = ref([])
 const isLoading = ref(true)
 const pagination = ref({ current_page: 1, last_page: 1, total: 0, from: 0, to: 0 })
 
-// Buscar dados à API (A rota já filtra pelo user logado)
 const fetchTransactions = async (page = 1) => {
   isLoading.value = true
   try {
-    // Endpoint: GET /api/transactions?page=1
-    // Ajustar a resposta conforme o teu backend (assumindo Laravel Paginated Resource)
-    const response = await apiStore.get(`transactions?page=${page}`)
-    const data = response.data
+    const endpoint = props.isAdminMode 
+      ? `admin/transactions?page=${page}&limit=10` 
+      : `my/transactions?page=${page}&limit=10`
 
-    transactions.value = data.data || []
+    const response = await apiStore.get(endpoint)
+    const resData = response.data
+    
+    transactions.value = resData.data || []
+    const meta = resData.meta || resData
 
-    // Atualizar Paginação
     pagination.value = {
-      current_page: data.current_page || 1,
-      last_page: data.last_page || 1,
-      total: data.total || 0,
-      from: data.from || 0,
-      to: data.to || 0
+      current_page: meta.current_page || 1,
+      last_page: meta.last_page || 1,
+      total: meta.total || 0,
+      from: meta.from || 0,
+      to: meta.to || 0
     }
   } catch (error) {
     console.error('Erro ao buscar histórico:', error)
@@ -152,61 +184,31 @@ const fetchTransactions = async (page = 1) => {
   }
 }
 
-const changePage = (page) => {
-  fetchTransactions(page)
-}
-
-// Formatação amigável dos nomes técnicos da BD
-// Baseado na tabela coin_transaction_types (G2)
-const formatTypeName = (typeObj) => {
-  // O tipo pode vir como objeto (t.type.name) ou string simples, dependendo da API
-  const typeName = typeof typeObj === 'object' ? typeObj?.name : typeObj;
-
-  if (!typeName) return 'Movimento'
-
+const formatTypeName = (t) => {
+  if (!t) return ''
+  if (t.purchase_details) return 'Compra de Moedas'
+  const typeData = t.type
+  const name = (typeof typeData === 'object' ? typeData?.name : typeData)?.trim().toLowerCase()
   const map = {
-    'bonus': '🎁 Bónus de Boas-vindas',
-    'Bonus': '🎁 Bónus de Boas-vindas',
-
-    'purchase': '🛒 Compra de Moedas',
-    'Coin purchase': '🛒 Compra de Moedas',
-
-    'game_entry': '🎫 Entrada em Jogo',
-    'Game fee': '🎫 Taxa de Jogo',
-
-    'game_win': '🏆 Prémio de Vitória',
-    'Game payout': '🏆 Prémio de Vitória',
-
-    'game_draw': '🤝 Reembolso (Empate)',
-
-    'match_entry': '⚔️ Aposta de Partida',
-    'Match stake': '⚔️ Aposta de Partida',
-
-    'match_win': '👑 Prémio de Partida',
-    'Match payout': '👑 Prémio de Partida'
+    'bonus': 'Bónus de Boas-Vindas',
+    'coin purchase': 'Compra de Moedas',
+    'purchase': 'Compra de Moedas',
+    'game fee': 'Inscrição em Jogo',
+    'match stake': 'Aposta de Partida',
+    'game payout': 'Prémio Ganhos',
+    'match payout': 'Vitória em Partida'
   }
-  return map[typeName] || typeName
+  return map[name] || (name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Movimento')
 }
 
-// Estilos visuais (Badges)
-const getTypeStyle = (typeObj) => {
-  const typeName = typeof typeObj === 'object' ? typeObj?.name : typeObj;
-
-  if (!typeName) return 'bg-gray-100 text-gray-700'
-
-  // Normalizar para lowercase para comparação
-  const t = typeName.toLowerCase()
-
-  if (t.includes('bonus')) return 'bg-purple-100 text-purple-700 border-purple-200'
-  if (t.includes('purchase')) return 'bg-blue-100 text-blue-700 border-blue-200'
-  if (t.includes('win') || t.includes('payout')) return 'bg-green-100 text-green-700 border-green-200'
-  if (t.includes('entry') || t.includes('fee') || t.includes('stake')) return 'bg-orange-100 text-orange-700 border-orange-200'
-  if (t.includes('draw') || t.includes('refund')) return 'bg-slate-100 text-slate-700 border-slate-200'
-
-  return 'bg-gray-100 text-gray-700 border-gray-200'
+const getTypeStyle = (t) => {
+  if (!t) return ''
+  const name = (typeof t.type === 'object' ? t.type?.name : t.type)?.trim().toLowerCase()
+  if (name === 'bonus') return 'bg-purple-100 text-purple-700 border-purple-200'
+  if (name?.includes('purchase') || t.purchase_details) return 'bg-blue-100 text-blue-700 border-blue-200'
+  if (name?.includes('payout')) return 'bg-green-100 text-green-700 border-green-200'
+  return 'bg-orange-100 text-orange-700 border-orange-200'
 }
 
-onMounted(() => {
-  fetchTransactions()
-})
+onMounted(() => fetchTransactions())
 </script>

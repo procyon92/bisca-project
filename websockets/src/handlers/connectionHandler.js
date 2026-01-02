@@ -1,84 +1,101 @@
 /**
  * Gestão de Conexões e Utilizadores Online.
- * Este módulo armazena a associação entre o socket.id e os dados do utilizador.
  */
+import { getGames, removeGame, handleGameTimeout } from "../game/engine.js";
 
-// Mapa para armazenar utilizadores conectados: socket.id -> dados do utilizador
 const users = new Map();
 
-// --- STATE MANAGEMENT ---
-
 /**
- * Regista um utilizador associado a um socket.
- * @param {Object} socket - O socket do cliente.
- * @param {Object} user - Dados do utilizador (id, name, nickname, etc).
+ * G1: Adiciona o utilizador à memória do servidor.
+ * CORREÇÃO: Removemos o Number() forçado para suportar IDs anónimos "anon-..."
  */
-export const addUser = (socket, user) => {
-  users.set(socket.id, user);
+export const addUser = (socketId, user) => {
+  // Se for um número (utilizador logado), convertemos. 
+  // Se for string (anónimo), mantemos como está.
+  const processedId = isNaN(user.id) ? user.id : Number(user.id);
+
+  users.set(socketId, {
+    id: processedId,
+    name: user.name || "Convidado",
+    nickname: user.nickname || "Convidado",
+    type: user.type, // 'P' para Player, 'A' para Admin, undefined para Anónimo
+    isBot: false,
+  });
 };
 
-/**
- * Remove um utilizador quando o socket desconecta.
- * @param {String} socketID - O ID do socket.
- * @returns {Object|undefined} O utilizador removido ou undefined.
- */
-export const removeUser = (socketID) => {
-  const userToDelete = users.get(socketID);
-  users.delete(socketID);
-  return userToDelete;
+export const removeUser = (socketId) => {
+  const user = users.get(socketId);
+  if (user) {
+    users.delete(socketId);
+    return user;
+  }
+  return null;
 };
 
-/**
- * Obtém os dados do utilizador através do socketID.
- * Usado por outros handlers (ex: gameHandler) para saber quem está a jogar.
- * @param {String} socketID 
- * @returns {Object|undefined}
- */
-export const getUser = (socketID) => {
-  return users.get(socketID);
-};
+export const getUser = (socketId) => users.get(socketId);
+export const getUserCount = () => users.size;
 
 /**
- * Retorna o número total de conexões ativas.
- */
-export const getUserCount = () => {
-  return users.size;
-};
-
-// --- EVENT HANDLER ---
-
-/**
- * Inicializa os ouvintes de eventos de conexão.
- * @param {Object} io - Instância do servidor Socket.IO.
- * @param {Object} socket - Socket individual conectado.
+ * Inicializa a gestão de ciclo de vida das conexões.
  */
 export const handleConnection = (io, socket) => {
+  
+  socket.on("join", (user) => {
+    if (!user?.id) return;
+
+    // NF1: Verificação de segurança para utilizadores bloqueados
+    if (user.blocked) {
+      socket.emit("game-error", "A sua conta está bloqueada.");
+      return socket.disconnect();
+    }
+
+    addUser(socket.id, user);
     
-    // O cliente envia este evento ao conectar-se (ou reconectar-se)
-    socket.on("join", (user) => {
-        // Validação básica
-        if (!user || !user.id) {
-            console.error(`[Connection] Tentativa de join inválida no socket ${socket.id}`);
-            return;
-        }
+    // Log corrigido para mostrar o ID real (seja string ou número)
+    const currentUser = getUser(socket.id);
+    console.log(
+      `[CONN] Utilizador registado: ${currentUser.nickname} (ID: ${currentUser.id})`
+    );
 
-        addUser(socket, user);
-        
-        console.log(`[Connection] User ${user.name} (ID: ${user.id}) joined.`);
-        console.log(`[Connection] Total users online: ${getUserCount()}`);
-    });
+    // Envia lista de jogos atualizada ao entrar
+    const lobbyGames = getGames().filter(
+      (g) => (g.status === "Pending" || g.status === "PE") && g.mode !== "single"
+    );
+    socket.emit("games", lobbyGames);
+  });
 
-    // O cliente fechou o browser ou perdeu a internet
-    socket.on("disconnect", () => {
-        const user = removeUser(socket.id);
-        
-        console.log(`[Connection] Socket disconnected: ${socket.id}`);
-        if (user) {
-            console.log(`[Connection] User logged out: ${user.name}`);
+  socket.on("disconnect", (reason) => {
+    const user = removeUser(socket.id);
+
+    if (user) {
+      console.log(`[CONN] Sessão encerrada para: ${user.nickname}`);
+
+      const allGames = getGames();
+      allGames.forEach((game) => {
+        // CORREÇÃO: Comparação segura de IDs (String para abranger ambos)
+        const isPlayer1 = String(game.player1?.id) === String(user.id);
+        const isPlayer2 = String(game.player2?.id) === String(user.id);
+
+        if (isPlayer1 || isPlayer2) {
+          if (game.mode === "single" || game.status === "Pending" || game.status === "PE") {
+            removeGame(game.id);
+          } 
+          else if (game.status === "Playing" || game.status === "PL") {
+            game.turnPlayerId = user.id; 
+            handleGameTimeout(game);
+            io.to(`game-${game.id}`).emit("game-over", game);
+
+            setTimeout(() => {
+              removeGame(game.id);
+            }, 1000);
+          }
         }
-        
-        // Nota: Se o utilizador estiver num jogo ativo, o 'gameHandler' 
-        // tratará a lógica de desistência/timeout separadamente,
-        // pois o estado do jogo é persistido em memória independentemente do socket.
-    });
+      });
+
+      io.emit(
+        "games",
+        getGames().filter((g) => (g.status === "Pending" || g.status === "PE") && g.mode !== "single")
+      );
+    }
+  });
 };

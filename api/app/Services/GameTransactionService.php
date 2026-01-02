@@ -5,96 +5,104 @@ namespace App\Services;
 use App\Models\User;
 use App\Models\CoinTransaction;
 use App\Models\CoinTransactionType;
+use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
+use Exception;
 
 class GameTransactionService
 {
-    // CUSTO DE ENTRADA: 2 Moedas 
-    private const ENTRY_FEE = 2;
-
     /**
-     * 1. Cobrar Entrada (Spending Coins)
-     * Retorna true se correu bem, false se não tiver saldo.
+     * G2: Processa uma transação de moedas.
+     * Compatível com os tipos: 'Bonus', 'Coin purchase', 'Game fee', 'Match stake', 'Game payout', 'Match payout'.
      */
-    public static function deductEntryFee(User $user, $gameId)
+    public function process(User $user, string $typeName, int $amount, ?int $gameId = null, ?int $matchId = null, ?array $customData = null): CoinTransaction
     {
-        if ($user->coins_balance < self::ENTRY_FEE) {
-            return false;
-        }
+        // SEGURANÇA: Trabalhamos sempre com valor absoluto.
+        // O tipo da transação (C ou D) é que define se soma ou subtrai.
+        $absAmount = abs($amount);
 
-        // Buscar ou criar o tipo de transação "Débito"
-        $type = CoinTransactionType::firstOrCreate(['name' => 'game_entry'], ['type' => 'D']);
+        return DB::transaction(function () use ($user, $typeName, $absAmount, $gameId, $matchId, $customData) {
 
-        // Registar Transação
-        CoinTransaction::create([
-            'user_id' => $user->id,
-            'coin_transaction_type_id' => $type->id,
-            'transaction_datetime' => now(),
-            'coins' => -self::ENTRY_FEE, // Valor negativo
-            'game_id' => $gameId
-        ]);
+            // 1. Procurar o tipo exato na BD
+            $type = CoinTransactionType::where('name', $typeName)->first();
 
-        // Atualizar Saldo
-        $user->coins_balance -= self::ENTRY_FEE;
-        $user->save();
+            if (!$type) {
+                throw new Exception("Tipo de transação '{$typeName}' não encontrado no Seeder.");
+            }
 
-        return true;
-    }
+            // 2. Lock para evitar Race Conditions (Atomicidade)
+            $userRefresh = User::where('id', $user->id)->lockForUpdate()->first();
 
-    /**
-     * 2. Pagar Vitória (Earning Coins)
-     * Calcula o prémio baseando-se nos pontos
-     */
-    public static function creditWin(User $user, int $points, $gameId)
-    {
-        $reward = 0;
+            if ($userRefresh->type === 'A') {
+                throw new Exception("Administradores não podem realizar transações de jogo.");
+            }
 
-        // Regras de Pagamento:
-        if ($points == 120) {
-            $reward = 6; // Bandeira (120 pontos) 
-        } elseif ($points >= 91) {
-            $reward = 4; // Capote (91-119 pontos) 
-        } elseif ($points >= 61) {
-            $reward = 3; // Vitória simples (61-90 pontos) 
-        }
+            // 3. Verifica se é Débito (D) ou Crédito (C)
+            $isDebit = ($type->type === 'D');
 
-        if ($reward > 0) {
-            $type = CoinTransactionType::firstOrCreate(['name' => 'game_win'], ['type' => 'C']);
+            if ($isDebit) {
+                if ($userRefresh->coins_balance < $absAmount) {
+                    throw new Exception("Saldo insuficiente.");
+                }
+                $userRefresh->coins_balance -= $absAmount;
+            } else {
+                $userRefresh->coins_balance += $absAmount;
+            }
 
-            CoinTransaction::create([
+            $userRefresh->save();
+
+            // 4. Cria o registo histórico
+            return CoinTransaction::create([
                 'user_id' => $user->id,
                 'coin_transaction_type_id' => $type->id,
-                'transaction_datetime' => now(),
-                'coins' => $reward,
-                'game_id' => $gameId
+                'transaction_datetime' => Carbon::now(),
+                // No histórico: negativo se for débito, positivo se for crédito
+                'coins' => $isDebit ? -$absAmount : $absAmount,
+                'game_id' => $gameId,
+                'match_id' => $matchId,
+                'custom' => $customData
             ]);
-
-            $user->coins_balance += $reward;
-            $user->save();
-        }
-
-        return $reward;
+        });
     }
 
     /**
-     * 3. Tratar Empate (Refund)
-     * Devolve 1 moeda a cada jogador[cite: 53].
+     * G1: Bónus de boas-vindas.
+     * Usa o tipo: 'Bonus' (ID 1)
      */
-    public static function creditDraw(User $user, $gameId)
+    public function awardWelcomeBonus(User $user): void
     {
-        $refund = 1;
-        $type = CoinTransactionType::firstOrCreate(['name' => 'game_draw'], ['type' => 'C']);
+        $this->process($user, 'Bonus', 10, null, null, ['desc' => 'Welcome Bonus']);
+    }
 
-        CoinTransaction::create([
-            'user_id' => $user->id,
-            'coin_transaction_type_id' => $type->id,
-            'transaction_datetime' => now(),
-            'coins' => $refund,
-            'game_id' => $gameId
-        ]);
+    /**
+     * G2: Reembolso de 1 moeda em caso de empate.
+     * MUDANÇA: Usa 'Bonus' porque 'Refund' não existe no teu Seeder.
+     */
+    public function refundDraw(User $user, int $gameId): void
+    {
+        // Reutilizamos o tipo 'Bonus' (ID 1) que é Crédito
+        $this->process($user, 'Bonus', 1, $gameId, null, ['desc' => 'Draw Refund']);
+    }
 
-        $user->coins_balance += $refund;
-        $user->save();
+    /**
+     * G2/G3: Pagamento ao vencedor de um Match.
+     * Usa o tipo: 'Match payout' (ID 6)
+     */
+    public function awardMatchWinner(User $user, int $totalStake, int $matchId): void
+    {
+        $prize = ($totalStake * 2) - 1;
 
-        return $refund;
+        if ($prize > 0) {
+            $this->process($user, 'Match payout', $prize, null, $matchId);
+        }
+    }
+
+    /**
+     * G3: Cobrança de Stake ao entrar numa Match.
+     * Usa o tipo: 'Match stake' (ID 4)
+     */
+    public function collectMatchStake(User $user, int $stakeAmount, int $matchId): void
+    {
+        $this->process($user, 'Match stake', $stakeAmount, null, $matchId);
     }
 }
