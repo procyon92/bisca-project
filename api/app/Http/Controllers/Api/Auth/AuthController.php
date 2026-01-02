@@ -21,6 +21,15 @@ class AuthController extends Controller
      */
     public function register(Request $request)
     {
+        $user = User::withTrashed()->where('email', $request->email)->first();
+
+        if ($user && $user->trashed()) {
+            return response()->json([
+                'message' => 'Esta conta foi eliminada. Queres recuperá-la?',
+                'restore_available' => true,
+                'email' => $user->email
+            ], 409); // 409 indica Conflito
+        }
         // NF6: Validação de inputs conforme o modelo de negócio
         $validated = $request->validate([
             'name'       => 'required|string|max:255',
@@ -77,6 +86,24 @@ class AuthController extends Controller
             'token_type'   => 'Bearer',
             'user'         => new UserResource($user),
         ], 201);
+    }
+
+    public function restore(Request $request)
+    {
+        $request->validate([
+            'email'    => 'required|email',
+            'password' => 'required|string',
+        ]);
+
+        $user = User::withTrashed()->where('email', $request->email)->first();
+
+        if (!$user || !$user->trashed() || !Hash::check($request->password, $user->password)) {
+            return response()->json(['message' => 'Credenciais incorretas para recuperação.'], 401);
+        }
+
+        $user->restore(); // Recupera a conta [cite: 63]
+
+        return response()->json(['message' => 'Conta recuperada com sucesso!']);
     }
 
     /**

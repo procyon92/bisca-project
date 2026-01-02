@@ -19,6 +19,9 @@ use App\Http\Controllers\Api\FileController;
 */
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/register', [AuthController::class, 'register']);
+// G1: Rota para recuperar conta apagada (Soft Delete)
+// Esta rota deve estar FORA do middleware 'auth:sanctum'
+Route::post('auth/restore', [AuthController::class, 'restore']);
 Route::get('/leaderboard', [LeaderboardController::class, 'index']);
 Route::get('/stats/summary', [GlobalStatsController::class, 'summary']);
 Route::get('/files/photos_avatars/{filename}', [FileController::class, 'show']);
