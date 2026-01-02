@@ -59,21 +59,21 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       // CORREÇÃO AQUI: Usar /register conforme definido no api.php
       const response = await axios.post(`${API_URL}/register`, credentials)
-      
+
       // Se a API fizer auto-login após registo (devolver token), configuramos a sessão:
       if (response.data.access_token) {
         const accessToken = response.data.access_token
         const userData = response.data.user
-        
+
         token.value = accessToken
         user.value = userData
         localStorage.setItem('token', accessToken)
         localStorage.setItem('user', JSON.stringify(userData))
-        
+
         axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`
         socketService.init()
       }
-      
+
       return response.data
     } catch (error) {
       console.error('Erro no Registo:', error)
@@ -81,30 +81,41 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  /**
-   * G1: Encerra a sessão de forma limpa no cliente e no servidor.
-   */
-  async function logout() {
-    try {
-      if (token.value) {
-        await axios.post(`${API_URL}/logout`, {}, {
-          headers: { Authorization: `Bearer ${token.value}` }
-        })
-      }
-    } catch (error) {
-      console.warn('Sessão expirada ou token inválido no servidor.')
-    } finally {
-      // Limpeza Total (NF7)
-      token.value = null
-      user.value = null
-      localStorage.removeItem('token')
-      localStorage.removeItem('user')
-      delete axios.defaults.headers.common['Authorization']
-
-      // Notificar serviço de Sockets
-      socketService.disconnect()
-    }
+ /**
+ * NF7: Limpeza atómica da sessão.
+ * Garante que Sockets e Axios param de enviar o token antigo antes da limpeza.
+ */
+function clearSession() {
+  // 1. Parar comunicações primeiro (NF9)
+  if (socketService) {
+    socketService.disconnect()
   }
+
+  // 2. Limpar headers do Axios global (NF2)
+  delete axios.defaults.headers.common['Authorization']
+
+  // 3. Limpar Estado Reativo
+  token.value = null
+  user.value = null
+
+  // 4. Limpar Persistência (NF8)
+  localStorage.removeItem('token')
+  localStorage.removeItem('user')
+}
+
+async function logout() {
+  try {
+    if (token.value) {
+      await axios.post(`${API_URL}/logout`, {}, {
+        headers: { Authorization: `Bearer ${token.value}` }
+      })
+    }
+  } catch (error) {
+    console.warn('Token já era inválido no servidor.')
+  } finally {
+    clearSession()
+  }
+}
 
   /**
    * G1/G2: Verifica a validade da sessão e atualiza o perfil/moedas.
@@ -151,6 +162,7 @@ export const useAuthStore = defineStore('auth', () => {
     register, // <--- NÃO ESQUECER DE EXPORTAR AQUI
     logout,
     checkAuth,
-    refreshUser
+    refreshUser,
+    clearSession
   }
 })

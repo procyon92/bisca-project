@@ -267,6 +267,8 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAPIStore } from '@/services/api'
 import { useToastStore } from '@/stores/toast'
+import socketService from '@/services/socket'
+import { useGameStore } from '@/stores/game'
 
 // UI Components
 import { Button } from '@/components/ui/button'
@@ -285,6 +287,7 @@ const authStore = useAuthStore()
 const apiStore = useAPIStore()
 const toastStore = useToastStore()
 const router = useRouter()
+const gameStore = useGameStore()
 
 const user = computed(() => authStore.user || {})
 
@@ -384,18 +387,56 @@ const closeDeleteModal = () => {
 }
 
 const confirmDeleteAccount = async () => {
+  // 1. Bloquear UI
   isDeleting.value = true
+
   try {
+    // 2. Desligar Sockets PREVENTIVAMENTE (Crucial!)
+    // Isto impede que o socket tente reconectar ou enviar pings quando o token morrer
+    if (socketService) {
+        socketService.disconnect()
+    }
+
+    // 3. Enviar o pedido de eliminação
     await apiStore.delete(`users/${user.value.id}`, {
       data: { password: deletePassword.value },
     })
-    toastStore.showSuccess('Conta eliminada.')
-    authStore.clearSession()
+
+    // --- PONTO DE NÃO RETORNO ---
+    // Se chegámos aqui, a API respondeu 200 OK com o JSON que mostraste.
+
+    // 4. Limpar autenticação imediatamente para parar pedidos do Axios
+    authStore.token = null
+    authStore.clearSession() // A tua action que limpa localStorage e headers
+
+    // 5. Limpar estado do jogo (se existir)
+    if (gameStore) gameStore.resetState()
+
+    // 6. Feedback e Redirecionamento
+    toastStore.showSuccess('Conta eliminada com sucesso.')
     router.push('/login')
+
   } catch (error) {
-    toastStore.showError(error.response?.data?.message || 'Password incorreta.')
+    // BLINDAGEM CONTRA ERROS 401 (O "Falso Positivo")
+    // Se o erro for 401, significa que a conta JÁ FOI apagada e o token expirou.
+    // Para o utilizador, isto é um SUCESSO.
+    if (error.response?.status === 401) {
+        authStore.clearSession()
+        toastStore.showSuccess('Conta eliminada com sucesso.')
+        router.push('/login')
+        return
+    }
+
+    // Apenas mostra erro se for outra coisa (ex: password errada - 422 ou 403)
+    toastStore.showError(error.response?.data?.message || 'Erro ao eliminar conta.')
+
+    // Se falhou mesmo (ex: password errada), voltamos a ligar o socket
+    if (socketService && !socketService.connected) {
+        socketService.init()
+    }
   } finally {
     isDeleting.value = false
+    showDeleteModal.value = false
   }
 }
 </script>

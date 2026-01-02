@@ -13,10 +13,10 @@ export const useAPIStore = defineStore('api', {
       baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000/api',
       headers: {
         'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      }
+        Accept: 'application/json',
+      },
     }),
-    isLoading: false
+    isLoading: false,
   }),
 
   actions: {
@@ -38,12 +38,18 @@ export const useAPIStore = defineStore('api', {
       this.axiosInstance.interceptors.response.use(
         (response) => response,
         (error) => {
+          const authStore = useAuthStore()
+
           if (error.response?.status === 401) {
-            const authStore = useAuthStore()
-            authStore.clearSession() // Limpa estado local se o token for inválido
+            // Se o utilizador já não tem token, não precisamos de limpar nada nem mostrar erro
+            if (authStore.token) {
+              authStore.clearSession()
+              // Opcional: Apenas mostrar toast de sessão expirada se NÃO estivermos a apagar a conta
+              // toastStore.showError('Sessão expirada. Por favor, faça login novamente.')
+            }
           }
           return Promise.reject(error)
-        }
+        },
       )
     },
 
@@ -92,6 +98,6 @@ export const useAPIStore = defineStore('api', {
       } finally {
         this.isLoading = false
       }
-    }
-  }
+    },
+  },
 })
