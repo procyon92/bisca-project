@@ -2,7 +2,7 @@ import { createServer } from "http";
 import { Server } from "socket.io";
 import dotenv from "dotenv";
 
-// Carregar variáveis de ambiente (.env)
+// Carrega as configurações do ficheiro .env para o process.env do Node.js
 dotenv.config();
 
 // Importar os Handlers (Gestores de Eventos)
@@ -12,8 +12,10 @@ import { handleGameEvents } from "./src/handlers/gameHandler.js";
 /**
  * 1. Configuração do Servidor HTTP
  * Inclui um Health Check mais robusto para monitorização.
+ * Serve para validar se o serviço está online sem necessidade de estabelecer uma ligação via Socket.
  */
 const httpServer = createServer((req, res) => {
+    // Rota de monitorização (Health Check) para ferramentas de orquestração ou uptime
     if (req.url === "/health" || req.url === "/") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ 
@@ -24,6 +26,7 @@ const httpServer = createServer((req, res) => {
         return;
     }
     
+    // Resposta padrão para rotas inexistentes
     res.writeHead(404);
     res.end();
 });
@@ -34,32 +37,38 @@ const httpServer = createServer((req, res) => {
  */
 const io = new Server(httpServer, {
     cors: {
-        origin: process.env.CLIENT_URL || "*", // Segurança: Em produção, limita ao URL do Vue
+        // Restringe o acesso apenas ao URL do Frontend para prevenir acessos não autorizados
+        origin: process.env.CLIENT_URL || "*", 
         methods: ["GET", "POST"],
         credentials: true,
     },
-    pingTimeout: 60000, // Tempo de espera para detetar desconexões
+    // Configurações de latência para detetar rapidamente desconexões ou problemas de rede
+    pingTimeout: 60000, 
     pingInterval: 25000
 });
 
 /**
  * 3. Gestão Global de Eventos e Middleware
+ * Ponto de entrada para todas as ligações de clientes WebSocket.
  */
 io.on("connection", (socket) => {
-    // Log detalhado para debug (pode ser desativado em produção)
+    // Regista metadados da ligação para fins de auditoria e segurança
     const clientIp = socket.handshake.address;
     console.log(`[CONN] ⚡ Cliente: ${socket.id} | IP: ${clientIp}`);
 
-    // Inicializar os Handlers
+    // Delegar a gestão de eventos para módulos específicos para manter o código organizado
     try {
+        // Gere o ciclo de vida da ligação e identificação do utilizador
         handleConnection(io, socket);
+        // Gere toda a lógica de interação com as partidas (jogadas, criação, etc.)
         handleGameEvents(io, socket);
     } catch (error) {
+        // Em caso de erro na inicialização, a ligação é terminada por segurança
         console.error(`[ERR] Falha ao inicializar handlers para ${socket.id}:`, error);
         socket.disconnect();
     }
 
-    // Gestão de erros no socket
+    // Captura e regista erros específicos do socket individual para depuração
     socket.on("error", (err) => {
         console.error(`[ERR] Socket Error (${socket.id}):`, err.message);
     });
@@ -67,6 +76,7 @@ io.on("connection", (socket) => {
 
 /**
  * 4. Inicialização do Servidor
+ * Define o porto e o host, garantindo que o servidor escuta em todas as interfaces de rede.
  */
 const PORT = process.env.SOCKET_PORT || 8080;
 const HOST = "0.0.0.0";
@@ -78,9 +88,13 @@ httpServer.listen(PORT, HOST, () => {
     console.log("--------------------------------------------------");
 });
 
-// Tratamento de fecho gracioso (Graceful Shutdown)
+/**
+ * Tratamento de fecho gracioso (Graceful Shutdown)
+ * Garante que o servidor termina as ligações ativas e limpa os recursos antes de desligar.
+ */
 process.on("SIGTERM", () => {
     console.log("SIGTERM recebido. A fechar servidor Socket.IO...");
+    // Fecha o motor de sockets e depois o servidor HTTP
     io.close(() => {
         httpServer.close(() => {
             console.log("Servidor encerrado.");

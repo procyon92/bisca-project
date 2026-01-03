@@ -10,17 +10,19 @@ import { getCardPower } from "./deck.js";
  * @returns {Object} A carta escolhida para jogar
  */
 export const getBotMove = (game) => {
-    // O Bot é sempre o player2 no modo Single Player
-    const hand = game.player2Hand; 
+    // Define a mão do bot e o trunfo atual para processamento da lógica
+    const hand = game.player2Hand;
     const trumpSuit = game.trumpSuit;
-    
+
+    // Garante que o bot possui cartas para jogar antes de prosseguir
     if (!hand || hand.length === 0) return null;
 
-    // Verifica se existe carta na mesa (se o bot joga em 2º)
+    // Identifica se já existe uma carta jogada pelo adversário para decidir a estratégia de resposta
     const tableCard = game.table.length > 0 ? game.table[0].card : null;
 
     // --- CENÁRIO 1: BOT JOGA PRIMEIRO ---
     if (!tableCard) {
+        // Tenta abrir o jogo com a carta de menor valor para não entregar pontos ou gastar trunfos cedo
         return getLowestCard(hand, trumpSuit);
     }
 
@@ -31,28 +33,29 @@ export const getBotMove = (game) => {
 
     /**
      * 1. Determinar cartas legalmente jogáveis (Regra de Assistir/NF)
-     * Quando o deck acaba, é obrigatório seguir o naipe (leadSuit).
+     * Restringe as opções de jogada caso o baralho esteja vazio, seguindo as regras de obrigatoriedade de naipe.
      */
     let playableCards = hand;
     if (game.deck.length === 0) {
         const cardsOfLeadSuit = hand.filter(c => c.suit === leadSuit);
         if (cardsOfLeadSuit.length > 0) {
             playableCards = cardsOfLeadSuit;
-        } 
+        }
     }
 
     /**
      * 2. Tentar encontrar cartas que ganham a vaza
+     * Filtra entre as cartas jogáveis aquelas que possuem poder suficiente para superar a carta na mesa.
      */
     const winningCards = playableCards.filter(card => {
         const isCardTrump = card.suit === trumpSuit;
         const isSameSuit = card.suit === leadSuit;
 
         if (isTableTrump) {
-            // Mesa tem trunfo: só ganhamos com trunfo superior
+            // Se a mesa tem trunfo, o bot só pode ganhar se possuir um trunfo com ranking superior
             return isCardTrump && getCardPower(card.rank) > tablePower;
         } else {
-            // Mesa não tem trunfo: qualquer trunfo ganha ou carta maior do mesmo naipe
+            // Se a mesa não tem trunfo, o bot ganha cortando com qualquer trunfo ou jogando um rank maior do mesmo naipe
             if (isCardTrump) return true;
             if (isSameSuit) return getCardPower(card.rank) > tablePower;
         }
@@ -60,12 +63,13 @@ export const getBotMove = (game) => {
     });
 
     if (winningCards.length > 0) {
-        // Se pode ganhar, escolhe a carta vencedora que vale menos pontos (getLowestCard)
+        // Seleciona a carta vencedora menos valiosa para ganhar a vaza com o menor investimento possível
         return getLowestCard(winningCards, trumpSuit);
     }
 
     /**
      * 3. Se não consegue ganhar, "descarta" a carta mais fraca
+     * Quando a vitória na vaza é impossível, minimiza o prejuízo descartando a carta de menor valor.
      */
     return getLowestCard(playableCards, trumpSuit);
 };
@@ -75,21 +79,22 @@ export const getBotMove = (game) => {
  * Critério de desempate: Menor poder (rank) e evitar gastar trunfos desnecessariamente.
  */
 const getLowestCard = (cards, trumpSuit) => {
+    // Proteção contra listas vazias na seleção de menor carta
     if (!cards || cards.length === 0) return null;
-    
+
     return cards.reduce((prev, curr) => {
         const valPrev = prev.value || 0;
         const valCurr = curr.value || 0;
 
-        // 1. Prioridade: Cartas que não são trunfo são "mais baixas" (preferíveis para descarte)
+        // Prioriza manter trunfos na mão, tratando-os como cartas de "alto valor" estratégico
         if (prev.suit === trumpSuit && curr.suit !== trumpSuit) return curr;
         if (prev.suit !== trumpSuit && curr.suit === trumpSuit) return prev;
 
-        // 2. Comparação por pontos (A, 7, K, J, Q...)
+        // Compara o valor pontual das cartas para decidir qual é menos importante (ex: 2 valendo menos que Ás)
         if (valPrev < valCurr) return prev;
         if (valCurr < valPrev) return curr;
-        
-        // 3. Critério de desempate: Menor poder de captura (Rank)
+
+        // Utiliza o ranking de força (Bisca) como critério final para diferenciar cartas de mesmo valor pontual
         return getCardPower(prev.rank) <= getCardPower(curr.rank) ? prev : curr;
     });
 };
