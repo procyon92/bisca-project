@@ -147,16 +147,29 @@
         <div class="flex flex-col md:flex-row justify-between items-center gap-4">
           <div>
             <CardTitle>Gestão de Utilizadores</CardTitle>
-            <CardDescription>Visualiza, bloqueia ou remove contas de jogadores.</CardDescription>
+            <CardDescription>Visualiza, bloqueia ou promove contas.</CardDescription>
           </div>
-          <div class="relative w-full md:w-64">
-            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
-            <Input
-              v-model="searchQuery"
-              @input="debouncedSearch"
-              placeholder="Procurar jogador..."
-              class="pl-10 text-sm"
-            />
+
+          <div class="flex items-center gap-3 w-full md:w-auto">
+            <select
+              v-model="filterType"
+              @change="onFilterChange"
+              class="h-10 px-3 py-2 rounded-md border border-slate-200 bg-white text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm"
+            >
+              <option value="">🌍 Todos os Tipos</option>
+              <option value="P">👤 Jogadores</option>
+              <option value="A">🛡️ Administradores</option>
+            </select>
+
+            <div class="relative w-full md:w-64">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+              <Input
+                v-model="searchQuery"
+                @input="debouncedSearch"
+                placeholder="Procurar nome ou nickname..."
+                class="pl-10 text-sm"
+              />
+            </div>
           </div>
         </div>
       </CardHeader>
@@ -294,6 +307,7 @@ const toastStore = useToastStore()
 // --- ESTADO ---
 const activeTab = ref('overview')
 const isLoadingUsers = ref(false)
+const filterType = ref('') // '' para Todos, 'P' para Jogadores, 'A' para Admins
 const isLoadingCharts = ref(false)
 const isProcessingAction = ref(false)
 const searchQuery = ref('')
@@ -386,7 +400,9 @@ const fetchAdminCharts = async () => {
 const fetchUsers = async (page = 1) => {
   isLoadingUsers.value = true
   try {
-    const response = await apiStore.get(`admin/users?page=${page}&search=${searchQuery.value}`)
+    const response = await apiStore.get(
+      `admin/users?page=${page}&search=${searchQuery.value}&type=${filterType.value}`,
+    )
     const resData = response.data
     users.value = resData.data || []
     const meta = resData.meta || resData
@@ -400,6 +416,10 @@ const fetchUsers = async (page = 1) => {
   } finally {
     isLoadingUsers.value = false
   }
+}
+
+const onFilterChange = () => {
+  fetchUsers(1)
 }
 
 let searchTimeout
