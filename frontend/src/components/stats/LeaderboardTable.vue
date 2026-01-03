@@ -1,5 +1,6 @@
 <template>
   <div class="w-full bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+
     <div v-if="isLoading" class="p-8 flex flex-col items-center justify-center text-slate-400">
       <div class="animate-spin h-8 w-8 border-4 border-indigo-100 border-t-indigo-600 rounded-full mb-3"></div>
       <p class="text-sm font-medium animate-pulse">A carregar ranking global...</p>
@@ -73,33 +74,37 @@
 
 <script setup>
 /**
- * G4: Tabela genérica para Leaderboards Globais.
+ * G4: Componente genérico para visualização de Leaderboards Multiplayer.
+ * Suporta a exibição de diferentes métricas (Vitórias, Match Wins, Capotes, Bandeiras).
  */
 const props = defineProps({
   items: { type: Array, default: () => [] },
   isLoading: { type: Boolean, default: false },
   label: { type: String, default: 'Vitórias' },
-  // Já não precisamos de valueKey obrigatória se o Controller enviar sempre 'value'
   type: { type: String, default: 'number' }
 })
 
-// Função de formatação baseada no tipo (Vitórias ou Moedas)
+// NF5: Formata o valor exibido conforme o contexto da métrica estatística (ex: Moedas vs Contagem).
 const formatValue = (val) => {
   const numericValue = val ?? 0
   if (props.type === 'coins') return `${numericValue} 💰`
   return numericValue
 }
 
-// URL do Avatar (com suporte a Storage local ou UI-Avatars)
+/**
+ * G1: Resolve o URL para a imagem de perfil do jogador.
+ * Caso o utilizador não tenha foto, utiliza um serviço externo para gerar um avatar baseado no nome.
+ */
 const getAvatarUrl = (user) => {
   if (user.photo_avatar_filename) {
-    // Nota: Idealmente usar uma variável de ambiente para a URL do Backend
+    // Referência ao storage configurado no backend (NF2/NF8).
     return `http://localhost:8000/storage/photos_avatars/${user.photo_avatar_filename}`
   }
   const name = user.nickname || 'U'
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&size=128&bold=true`
 }
 
+// NF5: Fallback de segurança para falhas no carregamento de imagens de perfil.
 const handleImageError = (e) => {
   e.target.src = `https://ui-avatars.com/api/?name=User&background=cbd5e1&size=128`
 }

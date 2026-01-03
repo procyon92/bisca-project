@@ -1,5 +1,6 @@
 <template>
   <div class="flex flex-col items-center w-full select-none">
+
     <div
       class="flex items-center gap-2 px-3 py-1 rounded-full border shadow-sm transition-all duration-300 mb-2"
       :class="statusClasses"
@@ -32,9 +33,13 @@
 <script setup>
 import { ref, computed, watch, onUnmounted } from 'vue'
 
+/**
+ * G3: Temporizador de jogada.
+ * A regra oficial define um limite de 20 segundos por jogada; o incumprimento resulta em derrota.
+ */
 const props = defineProps({
   turnDeadline: {
-    type: Number, // Timestamp absoluto vindo do servidor
+    type: Number, // Timestamp absoluto (Unix em ms) enviado via WebSocket
     default: null
   },
   isMyTurn: Boolean,
@@ -45,14 +50,16 @@ const props = defineProps({
 })
 
 // --- ESTADO ---
-const timeLeft = ref(20)      // Tempo em segundos (para o texto)
-const exactTimeLeft = ref(20) // Tempo exato em ms (para a barra suave)
-const maxTime = 20            // Regra oficial: 20 segundos
+const timeLeft = ref(20)      // Representação em segundos para o texto
+const exactTimeLeft = ref(20) // Precisão em milissegundos para animação fluida da barra (NF8)
+const maxTime = 20            // Constante baseada nas regras de negócio da Bisca
 let timerInterval = null
 
 // --- COMPUTED ---
 
-// Cores e Texto do Badge superior
+/**
+ * NF4: Estilização dinâmica do badge baseada no estado do turno.
+ */
 const statusClasses = computed(() => props.isMyTurn
   ? 'bg-green-50 text-green-700 border-green-200 ring-1 ring-green-100'
   : 'bg-orange-50 text-orange-700 border-orange-200'
@@ -62,21 +69,28 @@ const dotColor = computed(() => props.isMyTurn ? 'bg-green-400' : 'bg-orange-400
 const dotBaseColor = computed(() => props.isMyTurn ? 'bg-green-500' : 'bg-orange-500')
 const statusText = computed(() => props.isMyTurn ? 'Teu Turno' : `Vez de ${props.opponentName}`)
 
-// Lógica da Barra
+/**
+ * NF8: Cálculo da percentagem da barra.
+ * Usa milissegundos para garantir que a transição de largura parece contínua ao utilizador.
+ */
 const percentage = computed(() => {
-  // Calculamos a percentagem com base nos milissegundos para ser suave
   const pct = (exactTimeLeft.value / maxTime) * 100
   return Math.max(0, Math.min(100, pct))
 })
 
+/**
+ * NF5: Feedback cromático baseado no tempo restante.
+ * Verde/Índigo (Normal) -> Amarelo (Aviso < 10s) -> Vermelho (Crítico < 5s).
+ */
 const barColor = computed(() => {
-  if (timeLeft.value <= 5) return 'bg-red-500' // Crítico
-  if (timeLeft.value <= 10) return 'bg-yellow-500' // Aviso
-  return props.isMyTurn ? 'bg-green-500' : 'bg-indigo-400' // Normal (Verde se for meu, Roxo se for dele)
+  if (timeLeft.value <= 5) return 'bg-red-500'
+  if (timeLeft.value <= 10) return 'bg-yellow-500'
+  return props.isMyTurn ? 'bg-green-500' : 'bg-indigo-400'
 })
 
 // --- LÓGICA DE CONTROLO ---
 
+// Interrompe qualquer instância ativa do temporizador para evitar fugas de memória (NF8)
 const stopTimer = () => {
   if (timerInterval) {
     clearInterval(timerInterval)
@@ -84,6 +98,10 @@ const stopTimer = () => {
   }
 }
 
+/**
+ * Inicia a contagem decrescente visual comparando o tempo atual com a 'deadline' do servidor.
+ * O servidor é a fonte da verdade.
+ */
 const startVisualTimer = (deadline) => {
   stopTimer()
 
@@ -91,39 +109,42 @@ const startVisualTimer = (deadline) => {
     const now = Date.now()
     const remainingMs = deadline - now
 
-    // Atualiza segundos (inteiro) para o texto
+    // Atualiza a representação textual em segundos
     timeLeft.value = Math.max(0, Math.ceil(remainingMs / 1000))
 
-    // Atualiza milissegundos (float) para a barra suave (converte ms para segundos com precisão)
+    // Atualiza a precisão da barra suave
     exactTimeLeft.value = Math.max(0, remainingMs / 1000)
 
     if (remainingMs <= 0) {
       stopTimer()
       timeLeft.value = 0
       exactTimeLeft.value = 0
+      // Nota: A lógica de derrota é processada no backend via WebSockets
     }
   }
 
-  // Executa imediatamente para não haver delay visual
-  update()
+  update() // Execução imediata para evitar atrasos na interface (NF8)
 
-  // Atualiza a cada 100ms (10fps) para a barra parecer fluida sem sobrecarregar o browser
+  // Frequência de 100ms para suavidade sem sacrificar performance (NF8)
   timerInterval = setInterval(update, 100)
 }
 
 // --- WATCHERS ---
 
+/**
+ * Reage a atualizações de rede. Sempre que o servidor define um novo prazo de turno (G3).
+ */
 watch(() => props.turnDeadline, (newDeadline) => {
   if (newDeadline && newDeadline > Date.now()) {
     startVisualTimer(newDeadline)
   } else {
-    // Se não há deadline, assumimos que o timer está parado ou resetado
     stopTimer()
     timeLeft.value = maxTime
     exactTimeLeft.value = maxTime
   }
 }, { immediate: true })
 
+// Garante a limpeza do temporizador quando o componente de jogo é destruído (NF1)
 onUnmounted(() => {
   stopTimer()
 })

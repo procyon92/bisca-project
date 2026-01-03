@@ -34,33 +34,47 @@ import { computed } from 'vue'
 
 /**
  * NF5: Componente de feedback para operações assíncronas.
- * Garante que o utilizador percebe que o sistema está a processar dados.
+ * Garante que o utilizador percebe que o sistema está a processar dados,
+ * minimizando o esforço cognitivo e incerteza (NF5).
  */
 const props = defineProps({
+  // Controla a visibilidade do indicador de carregamento
   visible: {
     type: Boolean,
     default: true
   },
+  /**
+   * Texto a exibir. Útil para:
+   * - "A validar pagamento..."
+   * - "A criar administrador..."
+   * - "A carregar estatísticas..."
+   */
   text: {
     type: String,
-    default: '' // Ex: "A processar jogada..." ou "Validando pagamento..."
+    default: ''
   },
+  // Se verdadeiro, o componente ocupa todo o ecrã com um overlay (NF1)
   fullScreen: {
     type: Boolean,
     default: false
   },
+  // Define a escala visual do spinner (sm, md, lg, xl) para flexibilidade de design (NF4)
   size: {
     type: String,
     default: 'md',
     validator: (value) => ['sm', 'md', 'lg', 'xl'].includes(value)
   },
+  // Classes CSS adicionais para customização pontual
   className: {
     type: String,
     default: ''
   }
 })
 
-// Mapeamento de tamanhos para classes utilitárias do Tailwind (NF4)
+/**
+ * NF4: Mapeamento de tamanhos para classes utilitárias do Tailwind.
+ * Assegura que o design permanece consistente em toda a aplicação (NF4).
+ */
 const sizeClasses = computed(() => {
   const mapping = {
     sm: 'h-5 w-5',
@@ -71,7 +85,10 @@ const sizeClasses = computed(() => {
   return mapping[props.size] || mapping.md
 })
 
-// Ajuste da espessura da borda proporcional ao tamanho para harmonia visual (NF4)
+/**
+ * Ajuste da espessura da borda proporcional ao tamanho para harmonia visual (NF4).
+ * Melhora a legibilidade do ícone de animação em tamanhos muito pequenos ou grandes.
+ */
 const borderClasses = computed(() => {
   if (props.size === 'sm') return 'border-2'
   if (props.size === 'xl') return 'border-[5px]'
@@ -80,7 +97,7 @@ const borderClasses = computed(() => {
 </script>
 
 <style scoped>
-/* Transição suave para evitar saltos visuais bruscos (NF5) */
+/* NF4/NF5: Transição fade definida por CSS para garantir uma animação estável */
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.3s ease;

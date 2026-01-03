@@ -56,7 +56,7 @@ import { computed } from 'vue'
 
 /**
  * NF8: Gestão de listas paginadas para otimizar tráfego e latência.
- * Implementa a exibição inteligente de intervalos de página (ex: 1 ... 4 5 6 ... 10).
+ * Útil para gerir o histórico de transações ou jogos em plataformas com muitos dados.
  */
 const props = defineProps({
   currentPage: { type: Number, required: true },
@@ -66,8 +66,12 @@ const props = defineProps({
   to: { type: Number, default: 0 }
 })
 
+// Emissão de evento para que o componente pai possa solicitar novos dados à API RESTful (NF2)
 const emit = defineEmits(['page-change'])
 
+/**
+ * Valida se a página solicitada é válida antes de emitir o pedido de alteração.
+ */
 const changePage = (page) => {
   if (page >= 1 && page <= props.lastPage && page !== props.currentPage) {
     emit('page-change', page)
@@ -75,27 +79,31 @@ const changePage = (page) => {
 }
 
 /**
- * NF5: Lógica para calcular as páginas visíveis.
- * Garante que a barra de paginação não quebra o layout em dispositivos móveis.
+ * NF5: Lógica para calcular as páginas visíveis de forma inteligente.
+ * Resolve o problema de ter centenas de botões na interface, exibindo apenas as páginas próximas da atual.
  */
 const visiblePages = computed(() => {
-  const delta = 1 // Margem de páginas à volta da atual
+  const delta = 1 // Quantidade de páginas adjacentes a mostrar à volta da página atual
   const range = []
   const rangeWithDots = []
   let lastAppended
 
+  // Garante que a primeira página está sempre acessível
   range.push(1)
 
+  // Calcula o intervalo dinâmico com base na página onde o utilizador se encontra
   for (let i = props.currentPage - delta; i <= props.currentPage + delta; i++) {
     if (i < props.lastPage && i > 1) {
       range.push(i)
     }
   }
 
+  // Garante que a última página está sempre acessível
   if (props.lastPage > 1) {
     range.push(props.lastPage)
   }
 
+  // Insere os separadores "..." onde existem saltos na sequência numérica
   for (let i of range) {
     if (lastAppended) {
       if (i - lastAppended === 2) {

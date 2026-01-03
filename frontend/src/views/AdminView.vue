@@ -1,5 +1,6 @@
 <template>
   <div class="container mx-auto p-6 max-w-7xl min-h-[80vh] flex flex-col font-sans">
+
     <div class="mb-8 flex flex-col md:flex-row items-center justify-between gap-4">
       <div>
         <h1 class="text-3xl font-extrabold text-slate-900 flex items-center gap-3">
@@ -203,6 +204,7 @@
                     <div class="text-[10px] text-slate-400 font-mono">@{{ user.nickname }}</div>
                   </div>
                 </td>
+
                 <td class="px-6 py-4">
                   <div class="flex flex-col items-start gap-1">
                     <span class="font-mono text-xs">{{ user.email }}</span>
@@ -218,6 +220,7 @@
                     </span>
                   </div>
                 </td>
+
                 <td class="px-6 py-4 text-center">
                   <span
                     v-if="user.blocked"
@@ -230,6 +233,7 @@
                     >✅ Ativo</span
                   >
                 </td>
+
                 <td class="px-6 py-4 text-right">
                   <div
                     class="flex items-center justify-end gap-2"
@@ -294,12 +298,13 @@ import { useToastStore } from '@/stores/toast'
 
 // UI Components
 import LoadingFeedback from '@/components/common/LoadingSpinner.vue'
-import StatChart from '@/components/admin/StatChart.vue' // Novo componente de gráficos
+import StatChart from '@/components/admin/StatChart.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import Pagination from '@/components/common/Pagination.vue'
 
+// Stores para comunicação e feedback (NF2/NF5)
 const apiStore = useAPIStore()
 const authStore = useAuthStore()
 const toastStore = useToastStore()
@@ -307,7 +312,7 @@ const toastStore = useToastStore()
 // --- ESTADO ---
 const activeTab = ref('overview')
 const isLoadingUsers = ref(false)
-const filterType = ref('') // '' para Todos, 'P' para Jogadores, 'A' para Admins
+const filterType = ref('')
 const isLoadingCharts = ref(false)
 const isProcessingAction = ref(false)
 const searchQuery = ref('')
@@ -320,6 +325,7 @@ const stats = ref({
 })
 const pagination = ref({ current_page: 1, last_page: 1 })
 
+// Estrutura para os gráficos do Chart.js (G6)
 const chartsData = reactive({
   purchases: { labels: [], datasets: [] },
   variants: { labels: [], datasets: [] },
@@ -331,14 +337,20 @@ const tabs = [
   { key: 'users', label: 'Utilizadores', icon: '👥' },
 ]
 
+/**
+ * G1: Resolve o URL da foto ou avatar para exibir na lista administrativa.
+ */
 const getAvatarUrl = (user) => {
   if (user.photo_avatar_filename)
     return `http://localhost:8000/api/files/photos_avatars/${user.photo_avatar_filename}`
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(user.nickname || user.name)}&background=random`
 }
 
-// --- API ACTIONS ---
+// --- API ACTIONS (G5/G6) ---
 
+/**
+ * G6: Obtém o sumário de estatísticas gerais para os KPIs do dashboard.
+ */
 const fetchStatistics = async () => {
   try {
     const response = await apiStore.get('stats/summary')
@@ -348,13 +360,16 @@ const fetchStatistics = async () => {
   }
 }
 
+/**
+ * G6: Carrega dados agregados para renderização de gráficos temporais e distribuições.
+ */
 const fetchAdminCharts = async () => {
   isLoadingCharts.value = true
   try {
     const response = await apiStore.get('admin/stats')
     const data = response.data.charts
 
-    // 1. Linha: Compras
+    // Formatação para gráfico de Linha (Compras €)
     chartsData.purchases = {
       labels: data.purchases_by_day.map((d) => d.date),
       datasets: [
@@ -368,7 +383,7 @@ const fetchAdminCharts = async () => {
       ],
     }
 
-    // 2. Doughnut: Variantes
+    // Formatação para gráfico Doughnut (Variantes 3 vs 9)
     chartsData.variants = {
       labels: data.games_by_variant.map((v) => `Bisca de ${v.type}`),
       datasets: [
@@ -379,7 +394,7 @@ const fetchAdminCharts = async () => {
       ],
     }
 
-    // 3. Barras: Registos
+    // Formatação para gráfico de Barras (Crescimento de utilizadores)
     chartsData.registrations = {
       labels: data.user_registrations.map((r) => r.month),
       datasets: [
@@ -397,6 +412,9 @@ const fetchAdminCharts = async () => {
   }
 }
 
+/**
+ * G5: Procura a lista de utilizadores com suporte a filtros e paginação.
+ */
 const fetchUsers = async (page = 1) => {
   isLoadingUsers.value = true
   try {
@@ -422,36 +440,49 @@ const onFilterChange = () => {
   fetchUsers(1)
 }
 
+/**
+ * NF8: Implementação de debouncing na pesquisa para reduzir carga no servidor.
+ */
 let searchTimeout
 const debouncedSearch = () => {
   clearTimeout(searchTimeout)
   searchTimeout = setTimeout(() => fetchUsers(1), 500)
 }
 
+/**
+ * G5: Bloqueia ou desbloqueia o acesso de um utilizador.
+ */
 const toggleBlockUser = async (user) => {
   isProcessingAction.value = true
   try {
     await apiStore.patch(`admin/users/${user.id}/block`)
     user.blocked = !user.blocked
-    toastStore.showSuccess(`Conta atualizada.`)
+    toastStore.showSuccess(`Conta atualizada com sucesso.`)
   } finally {
     isProcessingAction.value = false
   }
 }
 
+/**
+ * G5: Elimina permanentemente um utilizador.
+ * Invocado com confirmação explícita para evitar erros.
+ */
 const confirmDeleteUser = async (user) => {
   if (!confirm(`Remover permanentemente ${user.name}?`)) return
   isProcessingAction.value = true
   try {
     await apiStore.delete(`admin/users/${user.id}`)
     users.value = users.value.filter((u) => u.id !== user.id)
-    toastStore.showSuccess('Removido.')
-    fetchStatistics()
+    toastStore.showSuccess('Utilizador removido do sistema.')
+    fetchStatistics() // Atualiza KPIs
   } finally {
     isProcessingAction.value = false
   }
 }
 
+/**
+ * G5: Altera o privilégio de conta entre Admin e Jogador.
+ */
 const toggleAdminStatus = async (user) => {
   const novoTipo = user.type === 'A' ? 'P' : 'A'
   const acao = novoTipo === 'A' ? 'PROMOVER' : 'DESPROMOVER'
@@ -460,25 +491,25 @@ const toggleAdminStatus = async (user) => {
 
   isProcessingAction.value = true
   try {
+    // NF2: Utiliza PUT para atualização de perfil conforme especificação da API
     const payload = {
       name: user.name,
       email: user.email,
       nickname: user.nickname ? user.nickname : null,
       type: novoTipo,
     }
-    console.log('A enviar payload:', payload)
     await apiStore.put(`users/${user.id}`, payload)
     user.type = novoTipo
     toastStore.showSuccess(`Sucesso! Utilizador é agora ${novoTipo === 'A' ? 'Admin' : 'Jogador'}.`)
   } catch (error) {
     const msg = error.response?.data?.message || 'Erro de validação desconhecido.'
-    console.error('Erro API:', error.response?.data)
     alert(`Erro: ${msg}`)
   } finally {
     isProcessingAction.value = false
   }
 }
 
+// Inicia a obtenção de dados ao montar o componente
 onMounted(() => {
   fetchStatistics()
   fetchAdminCharts()

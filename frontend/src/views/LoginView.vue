@@ -65,7 +65,7 @@
       </CardContent>
 
       <CardFooter class="justify-center border-t p-6 bg-slate-50 rounded-b-lg">
-        <p class="text-xs text-slate-500 text-center font-medium">
+        <div class="text-xs text-slate-500 text-center font-medium">
           Ainda não tens conta?
           <router-link
             to="/register"
@@ -73,7 +73,7 @@
           >
             Regista-te e ganha 10 moedas de bónus!
           </router-link>
-        </p>
+        </div>
       </CardFooter>
     </Card>
   </div>
@@ -105,28 +105,35 @@ const isLoading = ref(false)
 const errorMessage = ref('')
 
 /**
- * NF7: Processa a autenticação com proteção de estado.
+ * G1: Processa o pedido de login através da AuthStore.
+ * NF7: Garante a persistência do token JWT no localStorage para reidratação.
  */
 const handleLogin = async () => {
   isLoading.value = true
   errorMessage.value = ''
 
   try {
-    // Ação da store que lida com axios, token e sockets
+    // Ação da store que lida com o Axios e estabelece a ligação WebSocket (NF9)
     await authStore.login(credentials.value)
 
-    // Feedback Visual (NF5)
+    // Feedback Visual imediato (NF5)
     toastStore.showSuccess(`Bem-vindo, ${authStore.user.nickname}!`)
 
-    // Redirecionamento Inteligente:
-    // Se o user tentou aceder ao /lobby e foi travado, volta para o lobby após o login.
+    /**
+     * Redirecionamento Inteligente:
+     * Se o utilizador tentou aceder a uma página protegida (ex: /lobby) e foi impedido,
+     * o router encaminha-o para esse destino após a autenticação bem-sucedida.
+     */
     const redirectPath = route.query.redirect || '/'
     router.push(redirectPath)
 
   } catch (error) {
     console.error("Autenticação falhou:", error)
 
-    // Tratamento de erros detalhado (G1)
+    /**
+     * G1/G5: Tratamento de erros detalhado.
+     * Distingue entre credenciais inválidas (401) e contas suspensas por moderação (403).
+     */
     if (error.response?.status === 401) {
       errorMessage.value = 'Credenciais incorretas. Tenta de novo.'
     } else if (error.response?.status === 403 && error.response?.data?.blocked) {

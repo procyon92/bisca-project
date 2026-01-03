@@ -16,6 +16,7 @@
         :style="getCardStyle(index)"
         class="origin-bottom transition-all duration-300 shadow-md h-full"
         :class="[
+          /* NF5: Feedback visual (elevação e rotação) ao passar o rato apenas se for o turno do jogador */
           isInteractive
             ? 'hover:rotate-0! hover:-translate-y-[20%]! hover:z-50! hover:shadow-2xl cursor-pointer'
             : 'cursor-default',
@@ -31,28 +32,31 @@ import PlayingCard from './PlayingCard.vue'
 
 /**
  * G3: Gere a exibição das cartas na mão do jogador ou oponente.
- * NF9: Suporta exibição "Face Down" para ocultar cartas do adversário.
+ * NF9: Otimiza a comunicação enviando apenas o essencial, suportando "Face Down" para ocultar dados.
  */
 const props = defineProps({
+  // Array de objetos de carta
   cards: {
     type: Array,
     default: () => []
   },
+  // Define se o jogador pode interagir com as cartas (apenas no seu turno)
   isInteractive: {
     type: Boolean,
-    default: false // Só é true se for o turno do utilizador (G3)
+    default: false
   },
+  // NF7: Protege a privacidade ocultando as cartas do adversário
   isFaceDown: {
     type: Boolean,
-    default: false // True para oponente, false para o utilizador (NF9)
+    default: false
   }
 })
 
 const emit = defineEmits(['play-card'])
 
 /**
- * G3: Emite o evento de jogada. A lógica de validação (assistir)
- * é processada pelo servidor via socket.
+ * G3: Emite o evento de jogada.
+ * A validação das regras (como a obrigatoriedade de seguir o naipe na fase final) é garantida pelo servidor.
  */
 const onPlayCard = (card) => {
   if (props.isInteractive) {
@@ -62,7 +66,7 @@ const onPlayCard = (card) => {
 
 /**
  * NF4/NF5: Calcula a rotação e o arco da mão para realismo visual.
- * Adapta o ângulo conforme o número de cartas (3 ou 9).
+ * Adapta dinamicamente o ângulo para as variantes "Bisca de 3" e "Bisca de 9".
  */
 const getCardStyle = (index) => {
   const total = props.cards.length
@@ -70,11 +74,11 @@ const getCardStyle = (index) => {
 
   const middle = (total - 1) / 2
 
-  // Rotação: Spread menor para 9 cartas, maior para 3 cartas
+  // NF4: Rotação: Spread menor para mãos de 9 cartas, maior para mãos de 3 cartas para manter o equilíbrio visual.
   const spread = total > 5 ? 3 : 6
   const rotate = (index - middle) * spread
 
-  // Efeito de Arco: As cartas das extremidades descem ligeiramente
+  // NF4: Efeito de Arco: Simula a curvatura natural de uma mão de cartas real.
   const yOffset = Math.abs(index - middle) * (total > 5 ? 4 : 8)
 
   return {

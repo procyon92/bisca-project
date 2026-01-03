@@ -48,7 +48,7 @@ import {
 } from 'chart.js'
 import { Bar, Line, Doughnut } from 'vue-chartjs'
 
-// NF8: Registo seletivo para otimizar o bundle size
+// Registo manual de módulos do Chart.js para reduzir o tamanho final do bundle (NF8)
 ChartJS.register(
   CategoryScale,
   LinearScale,
@@ -62,6 +62,7 @@ ChartJS.register(
   Filler
 )
 
+// Definição das propriedades para permitir a reutilização do componente em diferentes métricas (G6)
 const props = defineProps({
   type: {
     type: String,
@@ -90,7 +91,7 @@ const props = defineProps({
   }
 })
 
-// Determina qual o componente de gráfico a usar (Limpeza de template)
+// Mapeia o tipo de gráfico para o componente correspondente da biblioteca vue-chartjs
 const chartComponent = computed(() => {
   switch (props.type) {
     case 'line': return Line
@@ -99,30 +100,32 @@ const chartComponent = computed(() => {
   }
 })
 
+// Lógica para validar se existem dados reais para apresentar, evitando gráficos vazios
 const isEmpty = computed(() => {
   return !props.datasets ||
          props.datasets.length === 0 ||
          props.datasets.every(ds => !ds.data || ds.data.length === 0)
 })
 
+// Formata os dados para o padrão do Chart.js, aplicando cores de fallback (NF4)
 const chartData = computed(() => ({
   labels: props.labels,
   datasets: props.datasets.map(ds => ({
     ...ds,
-    // Cores padrão caso não sejam fornecidas pela API
     backgroundColor: ds.backgroundColor || '#6366f1',
     borderColor: ds.borderColor || '#4f46e5',
     borderWidth: ds.borderWidth || 2
   }))
 }))
 
-// Configuração Profissional e Consistente (NF4)
+// Define configurações globais de estilo e comportamento para garantir usabilidade (NF5/NF9)
 const computedOptions = computed(() => ({
   responsive: true,
   maintainAspectRatio: false,
   plugins: {
     legend: {
-      display: props.type === 'doughnut', // Geralmente apenas doughnut precisa de legenda fixa
+      // Exibe legenda fixa apenas em gráficos circulares para facilitar a leitura
+      display: props.type === 'doughnut',
       position: 'bottom',
       labels: {
         usePointStyle: true,
@@ -131,6 +134,7 @@ const computedOptions = computed(() => ({
       }
     },
     tooltip: {
+      // Estilização do tooltip para alinhar com o design moderno da plataforma (NF4)
       backgroundColor: '#1e293b',
       padding: 12,
       cornerRadius: 8,
@@ -139,6 +143,7 @@ const computedOptions = computed(() => ({
       displayColors: props.type !== 'doughnut'
     }
   },
+  // Configuração das escalas (eixos) apenas se não for um gráfico de Doughnut
   scales: props.type === 'doughnut' ? {} : {
     y: {
       beginAtZero: true,
@@ -146,7 +151,7 @@ const computedOptions = computed(() => ({
       ticks: {
         font: { size: 11 },
         color: '#64748b',
-        precision: 0 // Evita decimais em contagens de jogos
+        precision: 0 // Garante números inteiros para métricas como número de jogos/transações (G6)
       }
     },
     x: {
@@ -155,6 +160,7 @@ const computedOptions = computed(() => ({
     }
   },
   elements: {
+    // Configurações estéticas para linhas e barras para suavizar a visualização
     line: { tension: 0.35, fill: props.type === 'line' },
     bar: { borderRadius: 6, columnThickness: 10 }
   }

@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-[85vh] flex flex-col p-4 animate-in fade-in duration-500">
-    
+
     <header class="text-center py-10 md:py-16 max-w-4xl mx-auto space-y-4">
       <template v-if="!authStore.user">
         <h1 class="text-5xl md:text-7xl font-black text-slate-900 tracking-tight">
@@ -22,7 +22,7 @@
     </header>
 
     <div class="grid gap-8 md:grid-cols-2 w-full max-w-5xl mx-auto mb-16">
-      
+
       <template v-if="!isAdmin">
         <Card class="w-full shadow-lg hover:shadow-2xl transition-all duration-300 border-t-4 border-t-indigo-500 bg-white group">
           <CardHeader class="space-y-1">
@@ -36,7 +36,7 @@
           </CardHeader>
           <CardContent class="grid gap-6 pt-2">
             <div class="grid grid-cols-2 gap-4">
-              <div v-for="variant in variants" :key="variant.value" 
+              <div v-for="variant in variants" :key="variant.value"
                 @click="selectedVariant = variant.value"
                 class="cursor-pointer border-2 rounded-xl p-3 flex flex-col items-center gap-2 transition-all select-none"
                 :class="selectedVariant === variant.value ? 'border-indigo-600 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-100' : 'border-slate-100 hover:border-indigo-200 hover:bg-slate-50'">
@@ -158,7 +158,14 @@ const isLoadingStats = ref(false)
 const topPlayers = ref([])
 const selectedVariant = ref('9')
 
+/**
+ * G5: Identifica utilizadores com privilégios administrativos.
+ */
 const isAdmin = computed(() => authStore.user?.type === 'A')
+
+/**
+ * Definição das variantes do jogo conforme o regulamento.
+ */
 const variants = [
   { value: '3', label: 'Bisca de 3', icon: '🃏' },
   { value: '9', label: 'Bisca de 9', icon: '🎴' },
@@ -167,18 +174,25 @@ const variants = [
 // --- AÇÕES ---
 const goToLobby = () => router.push('/lobby')
 
+/**
+ * G3: Inicia uma partida contra o Bot (Single-Player).
+ * Utiliza WebSockets para processar a lógica do bot no servidor (NF9).
+ */
 const startSinglePlayer = () => {
   if (isLoading.value) return
   isLoading.value = true
-  
+
+  // Garante inicialização do serviço socket
   socketService.init()
-  socketService.createGame({ 
-    type: selectedVariant.value, 
-    mode: 'single' 
+  socketService.createGame({
+    type: selectedVariant.value,
+    mode: 'single'
   })
 }
 
-// Redirecionamento automático ao confirmar jogo no servidor
+/**
+ * NF5: Monitoriza a criação do jogo no servidor para redirecionar o utilizador à mesa.
+ */
 watch(() => gameStore.activeMultiplayerGame, (newGame) => {
   if (newGame) {
     isLoading.value = false
@@ -186,7 +200,11 @@ watch(() => gameStore.activeMultiplayerGame, (newGame) => {
   }
 })
 
-// --- CARREGAMENTO DE ESTATÍSTICAS ---
+// --- CARREGAMENTO DE ESTATÍSTICAS (G4/G6) ---
+
+/**
+ * Procura os top 3 jogadores para exibição na página inicial.
+ */
 const fetchTopPlayers = async () => {
   if (isAdmin.value) return
   isLoadingStats.value = true

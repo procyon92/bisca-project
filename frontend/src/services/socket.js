@@ -6,8 +6,8 @@ import { useToastStore } from '@/stores/toast'
 const SERVER_URL = import.meta.env.VITE_WS_URL || 'http://localhost:8080'
 
 /**
- * G3/G4: Serviço central de WebSockets.
- * Gere a comunicação bidirecional entre o cliente Vue e o servidor Node.js.
+ * G3/G4: Serviço central de WebSockets para comunicação em tempo real.
+ * Atua como o meio de transmissão para o servidor, que é a "fonte da verdade" .
  */
 class SocketService {
   constructor() {
@@ -17,8 +17,11 @@ class SocketService {
     this.toastStore = null
   }
 
-  // --- 1. INICIALIZAÇÃO E LISTENERS ---
+  // --- 1. INICIALIZAÇÃO E LISTENERS (NF9) ---
 
+  /**
+   * Inicializa a ligação e configura os listeners para eventos distribuídos.
+   */
   init() {
     this.authStore = useAuthStore()
     this.gameStore = useGameStore()
@@ -26,15 +29,15 @@ class SocketService {
 
     if (this.socket) return
 
-    // Prepara o token (se existir) para autenticação no Node.js
+    // NF7: Recupera o token para autenticação segura no handshake do Socket.io.
     const token = localStorage.getItem('token') || null
 
     this.socket = io(SERVER_URL, {
-      transports: ['websocket'],
+      transports: ['websocket'], // NF8: Força o uso de WebSockets para performance.
       reconnectionAttempts: 10,
       autoConnect: true,
       auth: {
-        token: token // Envia o token no handshake inicial
+        token: token
       }
     })
 
@@ -55,14 +58,10 @@ class SocketService {
       console.error('❌ Erro de ligação:', error.message)
       if (error.message === 'unauthorized') {
         this.toastStore.showError('Sessão expirada. Por favor, faça login novamente.')
-        // Opcional: logout automático aqui
-      } else if (this.socket?.active === false) {
-        // Apenas mostra erro se não estiver a tentar reconectar
-        // this.toastStore.showError('Ligação ao servidor perdida.')
       }
     })
 
-    // --- LOBBY & SALAS ---
+    // --- LOBBY & SALAS (G3) ---
 
     this.socket.on('games', (list) => {
       this.gameStore.multiplayerGames = list
@@ -74,23 +73,23 @@ class SocketService {
 
     // --- CICLO DE JOGO (G3/G4) ---
 
+    /**
+     * G3: Inicia a partida e define se é contra Bot ou Humano.
+     */
     this.socket.on('game-start', (game) => {
-      // Usa a Action centralizada para garantir consistência
       this.gameStore.updateGame(game)
-
       const isSingle = game.mode === 'single'
       console.log(isSingle ? '🎮 Jogo Singleplayer iniciado!' : '⚔️ Jogo Multiplayer iniciado!')
     })
 
+    /**
+     * G3: Atualiza o estado da mesa, incluindo cartas jogadas e turnos.
+     */
     this.socket.on('game-update', (game) => {
-      // Só atualiza se for o jogo ativo na store
       if (this.gameStore.activeMultiplayerGame?.id === game.id) {
-
-        // CORREÇÃO CRÍTICA: Passamos o objeto completo para a store.
-        // A store agora trata do 'turnDeadline', 'stakeTurnPlayerId', etc.
+        // NF8: Atualiza a Store para refletir o tempo restante de jogada.
         this.gameStore.updateGame(game)
 
-        // Limpa estados temporários de proposta se já foi resolvida
         if (!game.pendingStake) {
           this.gameStore.incomingStakeProposal = null
         }
@@ -98,7 +97,7 @@ class SocketService {
     })
 
     /**
-     * G3: Receber uma proposta de aumento do oponente.
+     * G3: Recebe propostas de aumento de aposta em tempo real.
      */
     this.socket.on('stake-proposal', (data) => {
       this.gameStore.incomingStakeProposal = data
@@ -106,13 +105,10 @@ class SocketService {
     })
 
     /**
-     * G4: Fim de Jogo.
-     * Recebe o objeto completo e deixa a Store processar a lógica de vitória/derrota.
+     * G4: Evento de fim de jogo. Processa resultados e marks.
      */
     this.socket.on('game-over', (game) => {
       if (this.gameStore.activeMultiplayerGame?.id !== game.id) return
-
-      // Passamos o objeto 'game' diretamente. A Store handleGameEnd foi atualizada para lidar com isso.
       this.gameStore.handleGameEnd(game)
     })
 
@@ -123,6 +119,9 @@ class SocketService {
 
   // --- 2. MÉTODOS DE EMISSÃO (SENDERS) ---
 
+  /**
+   * NF7: Identifica o utilizador no servidor para associar a jogos multiplayer.
+   */
   identifyUser() {
     const user = this.authStore?.user
     const payload = user
@@ -136,6 +135,9 @@ class SocketService {
     this.socket?.emit('get-games')
   }
 
+  /**
+   * G3: Cria uma nova instância de jogo ou partida.
+   */
   createGame(options) {
     if (!this.socket?.connected) {
         this.toastStore.showError('Sem ligação ao servidor de jogo.')
@@ -156,6 +158,9 @@ class SocketService {
     this.socket.emit('join-game', gameId)
   }
 
+  /**
+   * G3: Envia proposta de aumento de aposta mútua.
+   */
   proposeStake(gameId, amount) {
     this.socket?.emit('propose-stake', { gameId, amount })
   }
@@ -168,6 +173,9 @@ class SocketService {
     this.socket?.emit('player-ready', { gameId })
   }
 
+  /**
+   * G3: Notifica o servidor da carta jogada para resolução de vaza.
+   */
   playCard(gameId, cardId) {
     this.socket?.emit('play-card', { gameId, cardId })
   }
@@ -179,7 +187,7 @@ class SocketService {
   }
 
   /**
-   * Desistir do jogo (Derrota imediata).
+   * G3: Desistir do jogo. O oponente recebe as cartas restantes.
    */
   resignGame(gameId) {
     if (this.socket?.connected) {

@@ -7,7 +7,7 @@
         <div class="flex flex-col md:flex-row items-center justify-between gap-4">
           <div>
             <CardTitle class="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <span>{{ isAdminMode ? '🛡️' : '📒' }}</span> 
+              <span>{{ isAdminMode ? '🛡️' : '📒' }}</span>
               {{ isAdminMode ? 'Auditoria Financeira Global' : 'Histórico de Movimentos' }}
             </CardTitle>
             <CardDescription>
@@ -22,7 +22,7 @@
               <span class="text-2xl">💰</span>
             </div>
           </div>
-          
+
           <div v-else class="bg-slate-900 text-white text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-widest">
             Modo Auditoria
           </div>
@@ -30,8 +30,8 @@
       </CardHeader>
 
       <CardContent class="p-0 relative min-h-[400px]">
-        <LoadingFeedback 
-          :visible="isLoading" 
+        <LoadingFeedback
+          :visible="isLoading"
           :text="isAdminMode ? 'A carregar registos financeiros...' : 'A atualizar o teu extrato...'"
           size="lg"
           class-name="py-20"
@@ -146,6 +146,10 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import Pagination from '@/components/common/Pagination.vue'
 
+/**
+ * G2: Componente de Histórico de Transações.
+ * Implementa a visualização de movimentos financeiros conforme as regras de negócio.
+ */
 const props = defineProps({
   isAdminMode: { type: Boolean, default: false }
 })
@@ -153,20 +157,25 @@ const props = defineProps({
 const apiStore = useAPIStore()
 const authStore = useAuthStore()
 
+// --- ESTADOS ---
 const transactions = ref([])
 const isLoading = ref(true)
 const pagination = ref({ current_page: 1, last_page: 1, total: 0, from: 0, to: 0 })
 
+/**
+ * NF2: Procura os registos na API RESTful.
+ * Distingue entre o histórico pessoal do jogador e a auditoria administrativa global.
+ */
 const fetchTransactions = async (page = 1) => {
   isLoading.value = true
   try {
-    const endpoint = props.isAdminMode 
-      ? `admin/transactions?page=${page}&limit=10` 
+    const endpoint = props.isAdminMode
+      ? `admin/transactions?page=${page}&limit=10`
       : `my/transactions?page=${page}&limit=10`
 
     const response = await apiStore.get(endpoint)
     const resData = response.data
-    
+
     transactions.value = resData.data || []
     const meta = resData.meta || resData
 
@@ -184,8 +193,12 @@ const fetchTransactions = async (page = 1) => {
   }
 }
 
+/**
+ * G2: Mapeamento de nomes técnicos para termos legíveis conforme o modelo de negócio.
+ */
 const formatTypeName = (t) => {
   if (!t) return ''
+  // Identifica compras externas de moedas.
   if (t.purchase_details) return 'Compra de Moedas'
   const typeData = t.type
   const name = (typeof typeData === 'object' ? typeData?.name : typeData)?.trim().toLowerCase()
@@ -201,6 +214,9 @@ const formatTypeName = (t) => {
   return map[name] || (name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Movimento')
 }
 
+/**
+ * NF4: Estilização cromática baseada no tipo de movimento para facilitar a auditoria visual.
+ */
 const getTypeStyle = (t) => {
   if (!t) return ''
   const name = (typeof t.type === 'object' ? t.type?.name : t.type)?.trim().toLowerCase()

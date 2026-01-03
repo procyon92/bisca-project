@@ -2,8 +2,8 @@
   <div class="min-h-screen bg-slate-50 font-sans text-slate-900 flex flex-col relative overflow-hidden">
 
     <div class="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-       <div class="absolute -top-[20%] -left-[10%] w-[50%] h-[50%] rounded-full bg-indigo-200/20 blur-3xl animate-pulse"></div>
-       <div class="absolute top-[40%] -right-[10%] w-[40%] h-[40%] rounded-full bg-blue-200/20 blur-3xl opacity-50"></div>
+        <div class="absolute -top-[20%] -left-[10%] w-[50%] h-[50%] rounded-full bg-indigo-200/20 blur-3xl animate-pulse"></div>
+        <div class="absolute top-[40%] -right-[10%] w-[40%] h-[40%] rounded-full bg-blue-200/20 blur-3xl opacity-50"></div>
     </div>
 
     <header class="w-full py-8 flex justify-center relative z-10">
@@ -29,14 +29,15 @@
 </template>
 
 <script setup>
-/** * NF1: Layout simples para vistas de convidados.
- * Separação de layouts ajuda a evitar o carregamento de componentes pesados (como a NavBar)
- * em páginas de autenticação.
+/** * NF1: Implementação seguindo os princípios e boas práticas do Vue.js.
+ * Este layout é focado em utilizadores anónimos, que podem apenas jogar partidas single-player contra o bot.
  */
 </script>
 
 <style scoped>
-/* NF5: Animação de entrada/saída otimizada para manter o utilizador focado no formulário */
+/** * NF5: Animação de entrada/saída otimizada para manter o utilizador focado nos fluxos de autenticação (G1).
+ * As transições ajudam a criar uma experiência de Single-Page Application (SPA) mais profissional.
+ */
 .scale-fade-enter-active,
 .scale-fade-leave-active {
   transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);

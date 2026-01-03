@@ -5,29 +5,29 @@ import socketService from '@/services/socket'
 
 /**
  * G3/G4: Store principal para gestão do estado de jogo em tempo real.
- * Centraliza dados vindos do Socket.io e fornece Getters computados para a UI.
+ * Centraliza os dados recebidos via WebSocket e fornece propriedades computadas para a interface (NF9).
  */
 export const useGameStore = defineStore('game', () => {
   const authStore = useAuthStore()
 
   // --- ESTADO (STATE) ---
-  const multiplayerGames = ref([]) // Lista de salas no Lobby
-  const activeMultiplayerGame = ref(null) // Dados do jogo atual em curso
-  const gameResult = ref(null) // Resumo final após conclusão
-  const incomingStakeProposal = ref(null) // Proposta de aumento de aposta pendente
-  const isLoading = ref(false) // Estado de carregamento global
+  const multiplayerGames = ref([])        // Lista de salas disponíveis no Lobby
+  const activeMultiplayerGame = ref(null) // Dados do jogo ou partida em curso
+  const gameResult = ref(null)            // Resumo gerado após a conclusão do jogo
+  const incomingStakeProposal = ref(null) // Registo de proposta de aposta pendente
+  const isLoading = ref(false)            // Controlo de feedback visual de carregamento (NF5)
 
   /**
-   * G3: Controlo de turno para negociação de Stake (Aposta).
-   * Contém o ID do jogador que tem o direito de propor um aumento neste momento.
+   * G3: Identificador do jogador com direito de propor aumento de aposta.
+   * Garante a alternância e ordem nas negociações de moedas.
    */
   const stakeTurnPlayerId = ref(null)
 
   // --- AUXILIARES (HELPERS) ---
 
   /**
-   * Identifica de forma única o utilizador atual.
-   * Prioriza o ID da base de dados (se logado) ou o ID temporário do Socket.
+   * Resolve a identidade do utilizador local para comparação com dados do servidor (NF7).
+   * Suporta utilizadores autenticados e convidados anónimos.
    */
   const currentUserId = computed(() => {
     if (authStore.user?.id) return authStore.user.id
@@ -38,20 +38,18 @@ export const useGameStore = defineStore('game', () => {
   // --- GETTERS (PROPRIEDADES COMPUTADAS) ---
 
   /**
-   * Verifica se o utilizador local é o Criador da sala (Player 1).
+   * Determina se o utilizador local é o anfitrião/criador da partida.
    */
   const isPlayer1 = computed(() => {
     const game = activeMultiplayerGame.value
     if (!game || !currentUserId.value) return false
 
-    // Suporte robusto a diferentes formatos de ID vindos do backend
     const p1Id = game.player1?.id || game.player1_user_id || game.player1
     return String(p1Id) === String(currentUserId.value)
   })
 
   /**
-   * Retorna o objeto do Oponente (Nome, ID).
-   * Útil para exibir no Topo da UI.
+   * Retorna o perfil do oponente para exibição na mesa de jogo.
    */
   const opponent = computed(() => {
     const game = activeMultiplayerGame.value
@@ -60,17 +58,16 @@ export const useGameStore = defineStore('game', () => {
   })
 
   /**
-   * G3: Valida se o utilizador tem permissão para propor um aumento de stake.
+   * G3: Verifica a validade do turno de aposta conforme as regras de negócio.
    */
   const canIProposeStake = computed(() => {
-    // Se o stakeTurnPlayerId não estiver definido na store, tenta ler do objeto de jogo
     const turnId = stakeTurnPlayerId.value || activeMultiplayerGame.value?.stakeTurnPlayerId
     if (!turnId) return false
     return String(turnId) === String(currentUserId.value)
   })
 
   /**
-   * Retorna as cartas na mão do utilizador local.
+   * G3: Cartas do utilizador local, garantindo que o segredo do jogo é mantido.
    */
   const myHand = computed(() => {
     const game = activeMultiplayerGame.value
@@ -79,7 +76,7 @@ export const useGameStore = defineStore('game', () => {
   })
 
   /**
-   * Retorna o número de cartas que o oponente tem na mão.
+   * Retorna apenas a quantidade de cartas do adversário (NF9).
    */
   const opponentHandCount = computed(() => {
     const game = activeMultiplayerGame.value
@@ -89,7 +86,7 @@ export const useGameStore = defineStore('game', () => {
   })
 
   /**
-   * Verifica se é o turno de jogar do utilizador local.
+   * G3: Indica se o servidor aguarda a jogada do utilizador local.
    */
   const isMyTurn = computed(() => {
     const game = activeMultiplayerGame.value
@@ -99,15 +96,13 @@ export const useGameStore = defineStore('game', () => {
   })
 
   /**
-   * NOVO: Retorna o Deadline (Timestamp) para o componente TurnTimer.vue
+   * NF5: Timestamp limite para a jogada, utilizado pelo TurnTimer.vue.
    */
   const turnDeadline = computed(() => {
     return activeMultiplayerGame.value?.turnDeadline || null
   })
 
-  /**
-   * Getters de visibilidade da mesa (Trunfo e Deck).
-   */
+  // Elementos visuais da mesa de jogo
   const tableCards = computed(() => activeMultiplayerGame.value?.table || [])
   const trumpCard = computed(() => activeMultiplayerGame.value?.trumpCard || null)
   const trumpSuit = computed(() => activeMultiplayerGame.value?.trumpSuit || '')
@@ -119,7 +114,7 @@ export const useGameStore = defineStore('game', () => {
   })
 
   /**
-   * Pontuação acumulada na ronda atual.
+   * G3: Pontuação parcial da ronda.
    */
   const myScore = computed(() => {
     const game = activeMultiplayerGame.value
@@ -134,7 +129,7 @@ export const useGameStore = defineStore('game', () => {
   })
 
   /**
-   * G3: Lógica de Identificação de Match e Marcas.
+   * G3: Estado da partida (série de jogos) e marcas acumuladas.
    */
   const isMatch = computed(() => !!activeMultiplayerGame.value?.isMatch)
 
@@ -153,8 +148,7 @@ export const useGameStore = defineStore('game', () => {
   // --- AÇÕES (ACTIONS) ---
 
   /**
-   * Atualiza o estado do jogo com dados vindos do Socket.
-   * Centraliza a atualização para garantir que campos reativos auxiliares (como stakeTurn) fiquem sincronizados.
+   * NF9: Sincroniza o estado local com os eventos WebSocket do servidor.
    */
   const updateGame = (gameData) => {
     activeMultiplayerGame.value = gameData
@@ -164,30 +158,27 @@ export const useGameStore = defineStore('game', () => {
   }
 
   /**
-   * G4: Processa os dados finais enviados pelo Socket e gera o resumo para a UI.
-   * Agora aceita diretamente o OBJETO GAME completo vindo do backend.
+   * G4: Finaliza o jogo e prepara o relatório de resultado para o utilizador.
+   * Atualiza o saldo de moedas do jogador após a resolução da aposta.
    */
   const handleGameEnd = (endedGame) => {
     if (!currentUserId.value || !activeMultiplayerGame.value) return
 
-    // Atualiza o estado uma última vez para garantir consistência
     activeMultiplayerGame.value = endedGame
 
     const myId = currentUserId.value
-    // O backend envia 'winner' como o ID do vencedor
     const isWinner = String(endedGame.winner) === String(myId)
     const wasIPlayer1 = isPlayer1.value
 
-    // Determina o título visual do resultado (NF5)
     let type = 'Fim da Partida'
 
-    // Tratamento de mensagens específicas baseadas no motivo (Timeout/Desistência)
+    // NF5: Define mensagens de feedback baseadas nas regras de desistência ou tempo .
     if (endedGame.endReason === 'Resignation/Timeout' || endedGame.endReason === 'timeout') {
       type = isWinner ? 'VITÓRIA POR DESISTÊNCIA ⚡' : 'DERROTA POR TEMPO ⌛'
     } else if (isMatch.value) {
-        // Se for match, verifica se alguém atingiu 4 marcas
         const p1m = endedGame.player1_marks || 0
         const p2m = endedGame.player2_marks || 0
+        // Verifica se a partida terminou por limite de marcas
         if (p1m >= 4 || p2m >= 4) {
              type = isWinner ? 'VITÓRIA NA PARTIDA! 🏆' : 'DERROTA NA PARTIDA ❌'
         } else {
@@ -199,29 +190,28 @@ export const useGameStore = defineStore('game', () => {
 
     if (endedGame.winner === 'Draw') type = 'EMPATE 🤝'
 
-    // Preenche o objeto que o GameView utiliza para mostrar o modal final
+    // G4: Objeto de resumo para persistência e exibição no modal final
     gameResult.value = {
       isWinner,
       isDraw: endedGame.winner === 'Draw',
-      // Mapeamento correto das chaves do backend (player1_points)
       myPoints: wasIPlayer1 ? endedGame.player1_points : endedGame.player2_points,
       opPoints: wasIPlayer1 ? endedGame.player2_points : endedGame.player1_points,
       myMarks: wasIPlayer1 ? endedGame.player1_marks : endedGame.player2_marks,
-      opMarks: wasIPlayer1 ? endedGame.player2_marks : endedGame.player1_marks,
+      opMarks: wasIPlayer1 ? endedGame.player1_marks : endedGame.player2_marks,
       type,
       reason: endedGame.endReason || 'Normal',
     }
 
     activeMultiplayerGame.value.status = 'Ended'
 
-    // Atualiza o saldo do utilizador (fetch user profile)
+    // G2: Sincroniza o saldo de moedas com a base de dados após o prémio/perda.
     if (authStore.user) {
-      authStore.refreshUser() // Garante que as coins são atualizadas na UI
+      authStore.refreshUser()
     }
   }
 
   /**
-   * Limpa todo o estado relacionado com o jogo ativo.
+   * Limpa o estado da store ao sair da mesa de jogo (NF1).
    */
   const resetState = () => {
     activeMultiplayerGame.value = null
@@ -248,7 +238,7 @@ export const useGameStore = defineStore('game', () => {
     opponentHandCount,
     tableCards,
     isMyTurn,
-    turnDeadline, // Novo Getter Essencial
+    turnDeadline,
     trumpCard,
     trumpSuit,
     deckCount,

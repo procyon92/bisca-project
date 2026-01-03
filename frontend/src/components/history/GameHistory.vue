@@ -111,7 +111,7 @@
                               class="h-full w-full object-cover"
                             />
                           </div>
-                          <span class="font-bold text-slate-700 text-xs truncate max-w-[80px]">{{
+                          <span class="font-bold text-slate-700 text-xs truncate max-w-20">{{
                             item.player1?.nickname
                           }}</span>
                         </div>
@@ -126,7 +126,7 @@
                               class="h-full w-full object-cover"
                             />
                           </div>
-                          <span class="font-bold text-slate-700 text-xs truncate max-w-[80px]">{{
+                          <span class="font-bold text-slate-700 text-xs truncate max-w-20">{{
                             item.player2?.nickname
                           }}</span>
                         </div>
@@ -315,7 +315,10 @@ import { Button } from '@/components/ui/button'
 import Pagination from '@/components/common/Pagination.vue'
 import GameDetail from '@/components/history/GameDetail.vue'
 
-// --- PROPS ---
+/**
+ * G4/G5: Componente de Histórico.
+ * Implementa a visualização de jogos multiplayer para utilizadores e auditoria total para admins.
+ */
 const props = defineProps({
   isAdminMode: { type: Boolean, default: false },
 })
@@ -332,6 +335,9 @@ const isModalOpen = ref(false)
 const selectedGame = ref(null)
 
 // --- AÇÕES DE DADOS ---
+/**
+ * NF2: Consome a API RESTful seguindo as permissões de acesso.
+ */
 const fetchHistory = async (page = 1) => {
   isLoading.value = true
   try {
@@ -356,59 +362,48 @@ const toggleMatch = (id) => {
   else expandedMatches.value.add(id)
 }
 
-// --- LÓGICA DE VENCEDOR ROBUSTA (A CORREÇÃO PRINCIPAL) ---
+// --- LÓGICA DE VENCEDOR ROBUSTA ---
 
 /**
- * Determina o ID do vencedor mesmo que a API envie null.
- * Regra: API > Marcas (Match) > Pontos (Single)
+ * G3/G4: Determina o vencedor com base nas regras de negócio.
+ * Prioriza dados explícitos do servidor e utiliza lógica de fallback (Marcas > Pontos).
  */
 const getWinnerId = (item) => {
-  // 1. Prioridade: Se a API diz explicitamente, confiamos.
+  // 1. Prioridade: Servidor é a fonte da verdade.
   if (item.winner?.id) return item.winner.id
   if (item.winner_user_id) return item.winner_user_id
   if (item.winner_id) return item.winner_id
 
-  // 2. Fallback: Se o jogo terminou mas o winner_id é null, calculamos manualmente.
+  // 2. Fallback manual baseado no estado do jogo (Ended).
   if (item.status === 'Ended') {
     if (isMatch(item)) {
-      // Lógica para Matches (Marcas)
       const p1Marks = Number(item.player1_marks || 0)
       const p2Marks = Number(item.player2_marks || 0)
       if (p1Marks > p2Marks) return item.player1_user_id
       if (p2Marks > p1Marks) return item.player2_user_id
     } else {
-      // Lógica para Jogos Simples (Pontos)
       const p1Points = Number(item.player1_points || 0)
       const p2Points = Number(item.player2_points || 0)
       if (p1Points > p2Points) return item.player1_user_id
       if (p2Points > p1Points) return item.player2_user_id
     }
   }
-  return null // Ainda a decorrer ou empate absoluto sem ID
+  return null
 }
 
-// Verifica se 'player' é o vencedor
 const isWinner = (game, player) => {
   if (!player || game.is_draw) return false
   const wId = getWinnerId(game)
   return wId && String(wId) === String(player.id)
 }
 
-// Retorna o nome do vencedor (Para Admin)
 const getWinnerName = (game) => {
   if (game.is_draw) return 'Empate'
-
-  // Tenta obter nome do objeto winner primeiro
   if (game.winner?.nickname) return game.winner.nickname
-
-  // Se não tiver objeto, calcula o ID e busca o nome nos jogadores
   const wId = getWinnerId(game)
-
-  if (!wId) return 'N/A' // Jogo pode não ter acabado
-
+  if (!wId) return 'N/A'
   if (String(wId) === String(game.player1?.id)) return game.player1?.nickname || 'Player 1'
   if (String(wId) === String(game.player2?.id)) return game.player2?.nickname || 'Player 2'
-
   return 'Desconhecido'
 }
 

@@ -1,5 +1,6 @@
 <template>
   <div class="container mx-auto p-4 md:p-6 max-w-5xl min-h-[80vh] flex flex-col font-sans">
+
     <div class="text-center mb-10 space-y-2 animate-in fade-in slide-in-from-top-4 duration-500">
       <h1 class="text-4xl font-extrabold text-slate-900 flex items-center justify-center gap-3">
         <span class="text-5xl filter drop-shadow-md">🏆</span> Hall of Fame
@@ -17,7 +18,7 @@
         class="px-4 py-2 text-xs font-bold rounded-full border transition-all"
         :class="
           currentVariant === variant
-            ? 'bg-slate-900 text-white'
+            ? 'bg-slate-900 text-white shadow-md'
             : 'bg-white text-slate-600 hover:bg-slate-50'
         "
       >
@@ -35,7 +36,7 @@
               {{ activeTabConfig.label }}
             </CardTitle>
             <CardDescription class="font-bold text-[10px] uppercase text-slate-400 tracking-widest">
-              Atualizado em tempo real
+              Atualizado em tempo real (NF5)
             </CardDescription>
           </div>
 
@@ -94,6 +95,10 @@ import {
   CardFooter,
 } from '@/components/ui/card'
 
+/**
+ * G4/G6: Vista de Leaderboard Global.
+ * Permite a qualquer utilizador (mesmo anónimo) consultar o mérito da comunidade.
+ */
 const apiStore = useAPIStore()
 
 // --- ESTADO ---
@@ -103,7 +108,12 @@ const currentTab = ref('wins')
 const currentVariant = ref('all')
 const totalPlayersCount = ref(0)
 
-// --- CONFIGURAÇÃO (G4 - Inclusão de Capotes e Bandeiras) ---
+/**
+ * G4: Configuração das métricas de mérito da Bisca.
+ * - Vitórias: Jogos ganhos.
+ * - Capotes: Jogos ganhos com pontuação entre 91 e 119.
+ * - Bandeiras: Jogos ganhos com a pontuação máxima de 120.
+ */
 const tabs = [
   {
     key: 'wins',
@@ -144,10 +154,14 @@ const activeTabConfig = computed(() => {
 })
 
 // --- LÓGICA DE DADOS ---
+
+/**
+ * NF2: Procura os dados na API RESTful com base nos filtros selecionados.
+ * Inclui a contagem global de utilizadores para contexto estatístico (G6).
+ */
 const fetchLeaderboard = async () => {
   isLoading.value = true
   try {
-    // API Call com filtros de tipo e variante
     const params = new URLSearchParams({
       type: currentTab.value,
       variant: currentVariant.value,
@@ -156,7 +170,7 @@ const fetchLeaderboard = async () => {
     const response = await apiStore.get(`leaderboard?${params.toString()}`)
     leaderboardData.value = response.data.data
 
-    // G6: Obter contagem global de jogadores (anónimo)
+    // G6: Procura estatísticas globais sumariadas
     const stats = await apiStore.get('stats/summary')
     totalPlayersCount.value = stats.data.total_players
   } catch (error) {
@@ -166,7 +180,7 @@ const fetchLeaderboard = async () => {
   }
 }
 
-// NF5: Usabilidade - Reagir a filtros sem reload
+// NF5: Reage instantaneamente a mudanças de filtros de variante ou categoria.
 watch([currentTab, currentVariant], () => {
   fetchLeaderboard()
 })

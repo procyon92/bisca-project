@@ -126,7 +126,7 @@
                 class="h-16 w-16 rounded-2xl hover:bg-slate-100"
                 @click="isProposing = false"
                 >✕</Button
-              >
+                >
             </div>
             <p
               v-if="newStakeValue > userBalance"
@@ -167,24 +167,31 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 
 /**
- * Propriedades vindas do GameView (via GameStore)
+ * Propriedades recebidas da GameView para refletir o estado do servidor
  */
 const props = defineProps({
+  // Valor da aposta atual
   currentStake: { type: Number, default: 3 },
+  // Saldo atual de moedas do utilizador
   userBalance: { type: Number, required: true },
   opponentName: { type: String, default: 'Oponente' },
+  // Valor proposto pelo oponente se houver uma negociação ativa
   incomingProposal: { type: Number, default: null },
+  // Estado local de prontidão para iniciar a partida
   isReady: { type: Boolean, default: false },
+  // Indica se o turno de negociação pertence a este jogador
   canPropose: { type: Boolean, default: true },
+  // Bloqueia interações enquanto aguarda resposta de rede
   waitingForOpponent: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['propose-stake', 'accept-proposal', 'reject-proposal', 'ready'])
 
+// Estado local para o formulário de proposta
 const isProposing = ref(false)
 const newStakeValue = ref(props.currentStake + 1)
 
-// Reseta o input e o estado de proposta quando a aposta muda globalmente
+// NF1: Watcher para garantir que o formulário está sempre sincronizado com o estado global da partida
 watch(
   () => props.currentStake,
   (newVal) => {
@@ -194,16 +201,19 @@ watch(
 )
 
 /**
- * G3/NF6: Validação de proposta.
- * - Deve ser superior ao atual.
- * - Não pode exceder 100.
- * - O utilizador deve ter saldo suficiente.
+ * G3/NF6: Validação rigorosa de proposta baseada nas regras de negócio:
+ * 1. O valor deve ser superior ao atual.
+ * 2. O valor não pode exceder o limite de 100 moedas.
+ * 3. O jogador deve ter moedas suficientes em saldo.
  */
 const isValidProposal = computed(() => {
   const val = Number(newStakeValue.value)
   return val > props.currentStake && val <= 100 && val <= props.userBalance
 })
 
+/**
+ * Envia a nova proposta via emissão para o componente pai gerir o WebSocket.
+ */
 const handlePropose = () => {
   if (!isValidProposal.value) return
   emit('propose-stake', Number(newStakeValue.value))

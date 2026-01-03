@@ -53,14 +53,17 @@
 import PlayingCard from './PlayingCard.vue'
 
 /**
- * G3: Gere a visualização do Trunfo e do Stock conforme as regras oficiais da Bisca[cite: 7, 15].
- * NF9: Otimização de performance através de props simples.
+ * G3: Gere a visualização do Trunfo e do Stock conforme as regras oficiais da Bisca.
+ * O vencedor de cada vaza compra a primeira carta do monte, seguido pelo perdedor.
+ * NF9: Otimização de performance através de propriedades simples para comunicação em tempo real.
  */
 defineProps({
+  // Objeto que representa a carta virada para trunfo
   card: {
     type: Object,
     default: null,
   },
+  // Quantidade de cartas restantes no monte
   deckCount: {
     type: Number,
     default: 0,
@@ -69,10 +72,11 @@ defineProps({
 </script>
 
 <style scoped>
+/* NF4: Transição suave para estados de vazio no baralho (NF5) */
 .fade-enter-active, .fade-leave-active { transition: opacity 0.5s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 
-/* Mantém o alinhamento visual durante o hover */
+/* Mantém o alinhamento visual durante a interação do utilizador (NF4) */
 .group:hover .relative {
   transform: scale(1.02);
 }

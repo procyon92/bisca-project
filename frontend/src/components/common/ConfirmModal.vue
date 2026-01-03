@@ -55,49 +55,58 @@
 
 <script setup>
 /**
- * NF5: Componente de confirmação modal para garantir que ações
- * irreversíveis não sejam feitas por engano.
+ * NF5: Componente de confirmação modal fundamental para a usabilidade.
+ * Implementa o requisito de "confirmação explícita" mencionado para remoção de contas.
  */
 defineProps({
+  // Controla a visibilidade do componente
   isOpen: {
     type: Boolean,
     default: false
   },
+  // Título em destaque no topo do modal
   title: {
     type: String,
     default: 'Tens a certeza?'
   },
+  // Texto explicativo sobre as consequências da ação
   message: {
     type: String,
     default: 'Esta ação não pode ser revertida.'
   },
+  // Rótulo do botão de ação principal
   confirmText: {
     type: String,
     default: 'Confirmar'
   },
+  // Rótulo do botão de desistência
   cancelText: {
     type: String,
     default: 'Cancelar'
   },
+  // Determina se o modal deve utilizar cores de alerta (ex: remoção/bloqueio)
   isDanger: {
     type: Boolean,
     default: false
   }
 })
 
+// Eventos emitidos para o componente pai gerir o estado e a lógica de negócio
 const emit = defineEmits(['confirm', 'close'])
 
+// Fecha o modal sem realizar a ação pretendida
 const handleCancel = () => {
   emit('close')
 }
 
+// Notifica o componente pai de que o utilizador confirmou a intenção
 const handleConfirm = () => {
   emit('confirm')
 }
 </script>
 
 <style scoped>
-/* NF4: Transição suave para evitar saltos visuais bruscos */
+/* NF4: Animações de opacidade para evitar transições bruscas e melhorar a fluidez visual */
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.25s ease;

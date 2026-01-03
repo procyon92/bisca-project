@@ -149,7 +149,6 @@ import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { useAPIStore } from '@/services/api'
 
-// UI Components
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -160,6 +159,7 @@ const authStore = useAuthStore()
 const toastStore = useToastStore()
 const apiStore = useAPIStore()
 
+// --- ESTADOS ---
 const isLoading = ref(false)
 const generalError = ref('')
 const errors = ref({})
@@ -189,6 +189,10 @@ const handleFileChange = (event) => {
   }
 }
 
+/**
+ * G1: Processa o pedido de registo.
+ * NF2: Utiliza FormData para suportar o envio de ficheiros binários (foto).
+ */
 const handleRegister = async () => {
   isLoading.value = true
   generalError.value = ''
@@ -207,13 +211,16 @@ const handleRegister = async () => {
     await authStore.register(formData)
     toastStore.showSuccess('Conta criada! Bem-vindo ao Bisca DAD.')
 
-    // Auto-login se necessário
+    // Efetua login automático para garantir o bónus de 10 moedas
     if (!authStore.isLoggedIn) {
       await authStore.login({ email: form.email, password: form.password })
     }
     router.push('/')
   } catch (error) {
-    // Captura o erro 409 (Conta apagada encontrada no backend)
+    /**
+     * Captura o erro 409 (Conflict): Indica que o email já pertence a uma conta apagada.
+     * Oferece ao utilizador a opção de recuperar o perfil antigo.
+     */
     if (error.response?.status === 409 && error.response.data.restore_available) {
       emailToRestore.value = error.response.data.email
       generalError.value = error.response.data.message
@@ -228,6 +235,9 @@ const handleRegister = async () => {
   }
 }
 
+/**
+ * G1: Confirma o restauro da conta.
+ */
 const confirmRestore = async () => {
   if (!restorePassword.value) return
 
@@ -240,8 +250,6 @@ const confirmRestore = async () => {
 
     showRestoreModal.value = false
     toastStore.showSuccess('Perfil recuperado com sucesso! Agora já podes entrar.')
-
-    // Redireciona para login para o utilizador entrar com as credenciais reativadas
     router.push('/login')
   } catch (error) {
     const errorMsg = error.response?.data?.message || 'Palavra-passe incorreta.'

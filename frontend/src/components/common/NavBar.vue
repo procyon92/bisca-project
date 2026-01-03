@@ -89,12 +89,18 @@ import socketService from '@/services/socket'
 const authStore = useAuthStore()
 const router = useRouter()
 
-// NF8: Inicialização antecipada de serviços críticos
+/**
+ * NF8: Inicialização antecipada de serviços para otimizar performance.
+ * Verifica a sessão atual e estabelece a ligação WebSocket para tempo-real.
+ */
 onMounted(() => {
   authStore.checkAuth()
   socketService.init()
 })
 
+/**
+ * Prioriza o nickname para exibição social em jogos e tabelas.
+ */
 const userDisplayName = computed(() => {
   const user = authStore.user
   if (!user) return 'Convidado'
@@ -102,29 +108,35 @@ const userDisplayName = computed(() => {
 })
 
 /**
- * G1: Resolve o URL do avatar.
- * Usa o backend para fotos carregadas ou ui-avatars como fallback.
+ * G1: Resolve o URL da imagem de perfil.
+ * Segue a hierarquia: URL da API -> Servidor de Storage -> Gerador de Avatares (Fallback).
  */
 const userPhotoUrl = computed(() => {
   const user = authStore.user
 
-  // 1. Se a API já enviou o URL completo, usamos esse primeiro
+  // 1. URL completo fornecido pela API RESTful
   if (user?.photo_url) return user.photo_url
 
-  // 2. Fallback manual se apenas tivermos o nome do ficheiro
+  // 2. Construção manual via storage local se disponível
   if (user?.photo_avatar_filename) {
     return `http://localhost:8000/storage/photos_avatars/${user.photo_avatar_filename}`
   }
 
-  // 3. Fallback final para o UI-Avatars
+  // 3. Fallback visual para garantir usabilidade (NF5)
   const name = user?.nickname || user?.name || 'User'
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=6366f1&color=fff&bold=true`
 })
 
+/**
+ * NF5: Tratamento de erro de carregamento de imagem para manter a estética da interface.
+ */
 const handleImageError = (e) => {
   e.target.src = `https://ui-avatars.com/api/?name=User&background=cbd5e1&color=fff`
 }
 
+/**
+ * G1: Encerra a sessão do utilizador e desliga comunicações ativas.
+ */
 const handleLogout = () => {
   authStore.logout()
   socketService.disconnect()

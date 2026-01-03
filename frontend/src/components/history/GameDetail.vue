@@ -135,6 +135,12 @@
 import { computed } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 
+/**
+ * Propriedades do componente:
+ * isOpen: Controla a exibição.
+ * game: Objeto de dados persistidos no backend.
+ * currentUserId: ID do utilizador logado para identificar o vencedor/derrotado (G3).
+ */
 const props = defineProps({
   isOpen: Boolean,
   game: { type: Object, required: true },
@@ -149,17 +155,22 @@ const close = () => emit('close')
 
 // --- LÓGICA DE DADOS ---
 
+// Verifica se o registo é uma partida completa (Match) ou jogo único
 const isMatch = computed(() => !!(props.game.match_id || props.game.is_match_entry))
 
+// Indica se o jogador no modal é o utilizador atual (Exceto para Admins)
 const isMe = (player) => !isAdmin.value && Number(player?.id) === Number(props.currentUserId)
 
+/**
+ * G3/G4: Resolve o ID do vencedor com base nos dados do servidor ou cálculo de fallback.
+ * O servidor é a fonte da verdade para o resultado.
+ */
 const getWinnerId = () => {
-    // 1. API Explícita
     if (props.game.winner?.id) return props.game.winner.id;
     if (props.game.winner_user_id) return props.game.winner_user_id;
     if (props.game.winner_id) return props.game.winner_id;
 
-    // 2. Fallback de cálculo
+    // Fallback manual baseado nas marcas (Match) ou pontos (Jogo)
     if (isMatch.value) {
         if (props.game.player1_marks > props.game.player2_marks) return props.game.player1_user_id;
         if (props.game.player2_marks > props.game.player1_marks) return props.game.player2_user_id;
@@ -180,7 +191,7 @@ const isWinner = (playerNum) => {
 }
 
 const checkIfIWon = () => {
-  if (isAdmin.value) return false // Admins não "ganham" jogos
+  if (isAdmin.value) return false
   if (props.game.is_draw) return false
   const wId = getWinnerId();
   return wId && String(wId) === String(props.currentUserId);
@@ -196,27 +207,25 @@ const getWinnerName = () => {
 
 // --- VISUALIZAÇÃO ---
 
+// Define as cores de feedback: Verde para vitória, Vermelho para derrota, Slate para empate (NF4)
 const statusClasses = computed(() => {
   if (props.game.is_draw) return 'bg-slate-50 border-slate-200 text-slate-400'
-
-  if (isAdmin.value) {
-      // Admin: Verde neutro para indicar conclusão
-      return 'bg-emerald-50 border-emerald-200 text-emerald-700'
-  }
-
+  if (isAdmin.value) return 'bg-emerald-50 border-emerald-200 text-emerald-700'
   return checkIfIWon() ? 'bg-green-50 border-green-200 text-green-700' : 'bg-red-50 border-red-200 text-red-700'
 })
 
 const resultText = computed(() => {
   if (props.game.is_draw) return 'Empate'
-
-  if (isAdmin.value) {
-      return `Vencedor: ${getWinnerName()}`
-  }
-
+  if (isAdmin.value) return `Vencedor: ${getWinnerName()}`
   return checkIfIWon() ? 'Vitória!' : 'Derrota'
 })
 
+/**
+ * G3: Classifica o tipo de vitória conforme o modelo de negócio.
+ * - Bandeira: 120 pontos.
+ * - Capote: > 90 pontos.
+ * - Forfeit/Timeout: Abandono da partida.
+ */
 const getVictoryType = () => {
   if (props.game.is_draw) return 'Empate'
   if (props.game.end_reason === 'Resignation/Timeout') return 'Desistência / Timeout'
@@ -233,6 +242,7 @@ const getVictoryType = () => {
   }
 }
 
+// Estilização dinâmica para destacar o vencedor (NF4)
 const winnerBorder = (playerNum) => {
   if (isWinner(playerNum)) {
     return 'border-emerald-400 shadow-lg scale-105 bg-emerald-50'
@@ -248,6 +258,7 @@ const formatDate = (dateStr) => {
   })
 }
 
+// Formata o tempo total de jogo guardado na base de dados
 const formatDuration = (seconds) => {
   if (!seconds) return '0s'
   const m = Math.floor(seconds / 60)
@@ -255,6 +266,7 @@ const formatDuration = (seconds) => {
   return m > 0 ? `${m}m ${s}s` : `${s}s`
 }
 
+// G1: Resolve o URL da foto do utilizador para exibição na auditoria
 const getAvatarUrl = (user) => {
   if (user?.photo_url) return user.photo_url
   if (user?.photo_avatar_filename) {

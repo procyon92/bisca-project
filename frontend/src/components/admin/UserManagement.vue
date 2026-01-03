@@ -1,5 +1,6 @@
 <template>
   <div class="space-y-6">
+
     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
       <h2 class="text-2xl font-bold text-slate-800">Gestão de Utilizadores</h2>
 
@@ -32,6 +33,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 bg-white">
+
             <tr v-if="isLoading" class="animate-pulse">
               <td colspan="5" class="px-6 py-8 text-center text-slate-400">A carregar utilizadores...</td>
             </tr>
@@ -154,14 +156,16 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import ConfirmModal from '@/components/common/ConfirmModal.vue'
 
+// Inicialização das stores para comunicação com o backend e estado de autenticação (NF2/NF7)
 const apiStore = useAPIStore()
 const authStore = useAuthStore()
 
+// Estados reativos para gestão da lista e carregamento
 const users = ref([])
 const isLoading = ref(true)
 const searchQuery = ref('')
 
-// State Modais
+// Estados de controlo para modais e formulários (G5)
 const showCreateModal = ref(false)
 const showDeleteModal = ref(false)
 const userToDelete = ref(null)
@@ -170,6 +174,7 @@ const createError = ref('')
 const newAdmin = ref({ name: '', email: '', password: '', nickname: '' })
 
 // --- FETCH DATA ---
+// Recupera todos os utilizadores da plataforma para visualização administrativa (G5)
 const fetchUsers = async () => {
   isLoading.value = true
   try {
@@ -183,6 +188,7 @@ const fetchUsers = async () => {
 }
 
 // --- FILTRO (G5) ---
+// Filtra a lista localmente para melhorar a performance e responsividade da interface (NF8)
 const filteredUsers = computed(() => {
   const query = searchQuery.value.toLowerCase()
   return users.value.filter(u =>
@@ -193,16 +199,19 @@ const filteredUsers = computed(() => {
 })
 
 // --- ACTIONS (G5/G1) ---
+
+// Alterna o estado 'blocked' do utilizador no servidor
 const toggleBlockStatus = async (user) => {
   try {
     const newStatus = !user.blocked
-    await apiStore.patch(`users/${user.id}/block`) // Alinhado com a rota API: PATCH /users/{user}/block
+    await apiStore.patch(`users/${user.id}/block`)
     user.blocked = newStatus
   } catch (error) {
     alert("Falha ao alterar estado de bloqueio.")
   }
 }
 
+// Cria uma nova conta de administrador, restrita a administradores existentes
 const createAdmin = async () => {
   isCreating.value = true
   createError.value = ''
@@ -217,11 +226,13 @@ const createAdmin = async () => {
   }
 }
 
+// Prepara o utilizador selecionado para remoção (G5)
 const confirmDelete = (user) => {
   userToDelete.value = user
   showDeleteModal.value = true
 }
 
+// Executa a remoção lógica (soft-delete) ou física do utilizador
 const deleteUser = async () => {
   if (!userToDelete.value) return
   try {
@@ -236,6 +247,8 @@ const deleteUser = async () => {
 }
 
 // --- HELPERS ---
+
+// Constrói o URL da foto ou gera um avatar baseado no nome para melhor UX (NF5)
 const getAvatarUrl = (user) => {
   if (user.photo_avatar_filename) {
     return `http://localhost:8000/storage/photos_avatars/${user.photo_avatar_filename}`
@@ -243,15 +256,18 @@ const getAvatarUrl = (user) => {
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=random`
 }
 
+// Fallback caso o carregamento da imagem falhe (NF5)
 const handleImageError = (e) => {
   e.target.src = 'https://ui-avatars.com/api/?name=User&background=ccc'
 }
 
+// Prepara o formulário para a criação de um novo administrador
 const openCreateAdminModal = () => {
   newAdmin.value = { name: '', email: '', password: '', nickname: '' }
   createError.value = ''
   showCreateModal.value = true
 }
 
+// Ciclo de vida: Inicia a obtenção de dados ao montar o componente
 onMounted(fetchUsers)
 </script>

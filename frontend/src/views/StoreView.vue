@@ -140,7 +140,7 @@
             {{ isLoading ? 'A COMUNICAR COM O BANCO...' : `EFETUAR PAGAMENTO SEGURO` }}
           </Button>
           <p class="text-center text-[9px] text-slate-400 uppercase font-bold tracking-widest">
-            🔐 Transação encriptada via SSL 256-bit
+            🔐 Transação encriptada e processada via SSL 256-bit
           </p>
         </CardFooter>
       </Card>
@@ -149,13 +149,12 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAPIStore } from '@/services/api'
 import { useToastStore } from '@/stores/toast'
 
-// UI Components
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -173,7 +172,10 @@ const paymentReference = ref('')
 const isLoading = ref(false)
 const errorMessage = ref('')
 
-// --- CONFIGURAÇÃO REALISTA (G2/C3) ---
+/**
+ * G2/C3: Configuração de pacotes e métodos de pagamento.
+ * Simula um gateway financeiro com limites de segurança por método.
+ */
 const packages = [
   { euros: 3, coins: 30 },
   { euros: 5, coins: 50 },
@@ -190,6 +192,8 @@ const paymentMethods = [
 ]
 
 // --- LÓGICA COMPUTADA ---
+
+// G2: Cálculo reativo da quantidade de moedas baseada no valor em euros.
 const coinsReceived = computed(() => (Math.floor(amountEuro.value) || 0) * 10)
 
 const methodLimit = computed(() => {
@@ -198,6 +202,9 @@ const methodLimit = computed(() => {
 
 const isOverLimit = computed(() => amountEuro.value > methodLimit.value)
 
+/**
+ * NF5: Adaptação dinâmica da interface baseada no método de pagamento (UX).
+ */
 const referenceLabel = computed(() => {
   const labels = { MBWAY: 'Telemóvel', VISA: 'Nº Cartão', PAYPAL: 'Email de Conta', MB: 'Referência Pagamento', IBAN: 'IBAN da Conta' }
   return labels[selectedMethod.value] || 'Referência'
@@ -215,16 +222,21 @@ const referenceHint = computed(() => {
   return 'Utilize os dados fornecidos pelo seu prestador de serviços financeiros.'
 })
 
-// --- AÇÕES ---
+// --- AÇÕES (G2/NF2) ---
+
 const changeMethod = (methodKey) => {
   selectedMethod.value = methodKey
   errorMessage.value = ''
-  // Ajustar valor se exceder o novo limite
+  // NF5: Ajuste automático para cumprir políticas de segurança.
   if (amountEuro.value > methodLimit.value) {
     amountEuro.value = methodLimit.value
   }
 }
 
+/**
+ * G2: Processa a transação financeira via API RESTful.
+ * NF2: Comunica com o servidor para criar o registo na tabela coin_transactions.
+ */
 const handlePurchase = async () => {
   isLoading.value = true
   errorMessage.value = ''
@@ -236,7 +248,13 @@ const handlePurchase = async () => {
       value: Number(amountEuro.value),
     }
 
+    // NF2: Pedido POST para processamento de pagamento.
     await apiStore.post('purchases', payload)
+
+    /**
+     * G2: Após sucesso, atualiza o perfil do utilizador para refletir o novo saldo.
+     * NF8: Sincroniza o estado da Single-Page Application (SPA) sem recarregar a página.
+     */
     await authStore.refreshUser()
 
     toastStore.showSuccess(`Operação concluída. Foram creditadas ${coinsReceived.value} moedas na sua conta.`)
@@ -245,7 +263,9 @@ const handlePurchase = async () => {
     const status = error.response?.status
     const backendMsg = error.response?.data?.message
 
-    // Tradução realista de códigos de erro
+    /**
+     * G2/NF5: Tradução amigável de erros de rede ou de negócio.
+     */
     if (status === 422) {
       if (backendMsg?.includes('limit')) {
         errorMessage.value = 'A instituição financeira recusou o débito por exceder o limite diário definido para este método.'
@@ -264,6 +284,7 @@ const handlePurchase = async () => {
 </script>
 
 <style scoped>
+/* NF5: Feedback tátil em caso de erro no formulário. */
 .animate-shake {
   animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
 }

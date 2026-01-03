@@ -67,17 +67,23 @@
 
 <script setup>
 import { useToastStore } from '@/stores/toast'
+
+/**
+ * Gestão de estado global das notificações através da Pinia Store.
+ * Permite despoletar avisos de qualquer parte da SPA (NF1).
+ */
 const toastStore = useToastStore()
 
 /**
- * NF4: Helper para aplicar cores de borda consistentes com o tipo de mensagem.
+ * NF4/NF5: Helper para aplicar cores de borda consistentes com o tipo de mensagem.
+ * Melhora a acessibilidade visual ao permitir distinguir o tipo de alerta apenas pela cor lateral.
  */
 const getTypeClass = (type) => {
   switch (type) {
-    case 'success': return 'border-green-500'
-    case 'error': return 'border-red-500'
-    case 'warning': return 'border-yellow-500'
-    case 'info': return 'border-blue-500'
+    case 'success': return 'border-green-500' // Sucesso em ações
+    case 'error': return 'border-red-500'   // Erros de sistema ou regras
+    case 'warning': return 'border-yellow-500' // Avisos de tempo ou limites
+    case 'info': return 'border-blue-500'    // Informações gerais da plataforma
     default: return 'border-slate-500'
   }
 }

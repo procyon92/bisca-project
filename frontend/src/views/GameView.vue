@@ -150,35 +150,42 @@ const isReady = ref(false)
 
 // --- PROPRIEDADES COMPUTADAS ---
 
+// NF1: Utiliza a Pinia Store como fonte reativa única de dados do jogo
 const game = computed(() => gameStore.activeMultiplayerGame)
 const gameResult = computed(() => gameStore.gameResult)
 const isMatch = computed(() => !!gameStore.isMatch)
 const incomingProposal = computed(() => gameStore.incomingStakeProposal)
 const isSinglePlayer = computed(() => game.value?.mode === 'single')
 
+// NF5: Bloqueia a interface de setup se houver uma proposta externa a aguardar resposta
 const isWaitingForDecision = computed(() => {
   return !!game.value?.pendingStake && !gameStore.incomingStakeProposal
 })
 
+// NF7: Resolve a identidade para comparação lógica entre utilizadores autenticados e convidados
 const effectiveUserID = computed(() => {
   return authStore.user?.id || `anon-${socketService.socket?.id}`
 })
 
+/**
+ * G3: Mapeia os estados técnicos do servidor para estados visuais da interface.
+ * Inclui o estado de 'intermission' para transições entre rondas de uma partida.
+ */
 const gameStatus = computed(() => {
   if (!game.value?.status) return null
   const s = game.value.status.toLowerCase()
 
   if (['pending', 'pe'].includes(s)) return 'pending'
   if (s === 'setup') return 'setup'
-
-  // DETEÇÃO DO ESTADO DE TRANSIÇÃO (ENTRE RONDAS)
   if (s === 'roundended') return 'intermission'
-
   if (['playing', 'pl'].includes(s)) return 'playing'
 
   return 'ended'
 })
 
+/**
+ * Resolve o nome do oponente comparando o ID local com o ID do jogador1 na sala.
+ */
 const opponentName = computed(() => {
   if (!game.value) return 'Oponente'
   const myId = String(effectiveUserID.value)
@@ -186,7 +193,7 @@ const opponentName = computed(() => {
   return opp?.nickname || 'Oponente'
 })
 
-// Helpers para o placar do Modal de Transição
+// Helpers visuais para o placar de marcas (Match) exibido em intermissões
 const myMarks = computed(() => {
     if (!game.value) return 0
     return String(game.value.player1?.id) === String(effectiveUserID.value)
@@ -201,18 +208,24 @@ const opMarks = computed(() => {
         : game.value.player1_marks
 })
 
-// --- AÇÕES DO JOGO (SOCKET) ---
+// --- AÇÕES DO JOGO (WEB SOCKETS) ---
 
+// G3: Envia a jogada de carta para validação no servidor
 const handlePlayCard = (cardId) => {
   if (game.value?.id) socketService.playCard(game.value.id, cardId)
 }
 
+/**
+ * G3: Permite a desistência voluntária.
+ * O incumprimento (saída forçada ou desistência) atribui vitória máxima ao adversário.
+ */
 const handleResign = () => {
   if (window.confirm('Ao desistir, o oponente ganha a vitória máxima. Confirmas?')) {
     socketService.resignGame(game.value?.id)
   }
 }
 
+// G3: Negociação de moedas (Apostas)
 const handleProposeStake = (amount) => {
   if (game.value?.id) socketService.proposeStake(game.value.id, amount)
 }
@@ -226,8 +239,12 @@ const handleReady = () => {
   socketService.emitReady(game.value?.id)
 }
 
-// --- NAVEGAÇÃO E LIMPEZA ---
+// --- NAVEGAÇÃO E LIMPEZA (NF7/NF9) ---
 
+/**
+ * Implementa a proteção contra saídas acidentais em jogos ativos (NF5).
+ * Se o jogo estiver em curso, a saída é tratada como desistência.
+ */
 const handleSafeExit = (callback) => {
   if (['playing', 'setup', 'intermission'].includes(gameStatus.value) && !isSinglePlayer.value) {
     if (window.confirm('Partida em curso! Sair agora conta como derrota. Continuar?')) {
@@ -237,6 +254,7 @@ const handleSafeExit = (callback) => {
     }
   }
   else {
+    // Se o jogo for pendente, cancela a sala no lobby
     if (gameStatus.value === 'pending') socketService.cancelGame(game.value?.id)
     gameStore.resetState()
     callback()
@@ -245,11 +263,14 @@ const handleSafeExit = (callback) => {
 
 const quitGameAndGoMenu = () => {
     handleSafeExit(() => {
-        // Em vez de '/' usa o objeto com o nome da rota definido no router
         router.push({ name: 'home' })
     })
 }
 
+/**
+ * Reinicia o ciclo de jogo.
+ * Se for single-player, cria um novo jogo contra bot automaticamente.
+ */
 const playAgain = () => {
   if (isSinglePlayer.value) {
       const type = game.value.type
@@ -261,24 +282,28 @@ const playAgain = () => {
   }
 }
 
-// --- CICLO DE VIDA E WATCHERS ---
+// --- CICLO DE VIDA E SINCRONIZAÇÃO ---
 
 onMounted(() => {
   socketService.init()
   if (gameStore.activeMultiplayerGame) isLoading.value = false
 })
 
+/**
+ * NF5: Interceta a navegação por rota para validar se o utilizador pode sair da mesa sem penalização.
+ */
 onBeforeRouteLeave((to, from, next) => {
   if (gameResult.value || !game.value) return next()
   handleSafeExit(() => next())
 })
 
+// Watchers para sincronização de estado local baseado em eventos de rede
 watch(() => gameStore.activeMultiplayerGame, (val) => {
   if (val) isLoading.value = false
 }, { immediate: true })
 
 watch(() => game.value?.status, (newStatus) => {
-  // Se começou uma nova ronda, reset ao estado local
+  // NF5: Se o servidor iniciou uma nova ronda, reseta estados locais de pronto e propostas pendentes
   if (['Playing', 'PL'].includes(newStatus)) {
     isReady.value = false
     gameStore.incomingStakeProposal = null
@@ -287,6 +312,7 @@ watch(() => game.value?.status, (newStatus) => {
 </script>
 
 <style scoped>
+/* NF4: Transições fluidas para feedbacks visuais de vitória e derrota (NF5) */
 .result-enter-active,
 .fade-enter-active,
 .fade-leave-active {
