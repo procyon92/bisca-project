@@ -60,6 +60,16 @@ class UserController extends Controller
             $user->password = Hash::make($validated['password']);
         }
 
+        if ($request->user()->type === 'A' && $request->has('type')) {
+            $newType = $request->input('type');
+            if ($user->id === $request->user()->id && $newType !== 'A') {
+                return response()->json(['message' => 'Não pode remover os seus próprios privilégios.'], 403);
+            }
+            if (in_array($newType, ['A', 'P'])) {
+                $user->type = $newType;
+            }
+        }
+
         $user->save();
 
         return new UserResource($user);

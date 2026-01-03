@@ -25,10 +25,9 @@ class UpdateProfileRequest extends FormRequest
     public function rules(): array
     {
         // Obtemos o modelo User da rota para ignorar o registo atual nas validações de unicidade
-        $user = $this->route('user');
-        $userId = $user ? $user->id : null;
-
-        $isPlayer = $user && $user->type === 'P';
+        $routeParam = $this->route('user');
+        $userId = is_object($routeParam) ? $routeParam->id : $routeParam;
+        $isPlayer = is_object($routeParam) ? ($routeParam->type === 'P') : false;
 
         return [
             // Nome real do utilizador
@@ -45,7 +44,7 @@ class UpdateProfileRequest extends FormRequest
 
             // Nickname (máx 20 chars) deve ser único, ignorando o registo atual
             'nickname' => [
-                $isPlayer ? 'required' : 'nullable',
+                'nullable',
                 'string',
                 'max:20',
                 Rule::unique('users')->ignore($userId),

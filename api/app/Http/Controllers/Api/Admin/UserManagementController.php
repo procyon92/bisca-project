@@ -19,30 +19,29 @@ class UserManagementController extends Controller
     {
         $query = User::query();
 
-        // Filtro base: Por defeito mostra apenas Jogadores ('P')
-        // Mas permite que o Admin mude o filtro para ver outros Admins se quiser
+        // 1. Filtro de Tipo (Ajustado)
+        // Se 'type' for enviado, filtramos por ele (ex: 'P' ou 'A')
+        // Se NÃO for enviado, não aplicamos o filtro 'where type', permitindo ver 'Todos'.
         if ($request->filled('type')) {
             $query->where('type', $request->query('type'));
-        } else {
-            // Se não for especificado, filtramos por 'P' para bater certo com o Dashboard
-            $query->where('type', 'P');
         }
 
-        // Pesquisa avançada
+        // 2. Pesquisa avançada (Mantida)
         if ($request->filled('search')) {
             $search = $request->query('search');
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('nickname', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
+                    ->orWhere('nickname', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
             });
         }
 
+        // 3. Filtro de Bloqueados (Mantido)
         if ($request->filled('blocked')) {
             $query->where('blocked', $request->query('blocked'));
         }
 
-        // Ordenação por nome e paginação de 10 (conforme solicitado para o log) ou 20
+        // Ordenação e Paginação
         $users = $query->orderBy('name')->paginate(10);
 
         return UserResource::collection($users);
@@ -55,20 +54,20 @@ class UserManagementController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name'     => 'required|string|max:255',
-            'email'    => 'required|string|email|max:255|unique:users,email',
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|email|max:255|unique:users,email',
             'nickname' => 'required|string|max:20|unique:users,nickname',
             'password' => 'required|string|min:3', // Mínimo de 3 caracteres conforme G1
         ]);
 
         $admin = User::create([
-            'name'           => $validated['name'],
-            'email'          => $validated['email'],
-            'nickname'       => $validated['nickname'],
-            'password'       => Hash::make($validated['password']),
-            'type'           => 'A', // Forçado como Administrator
-            'coins_balance'  => 0,   // Admins não podem ter moedas
-            'blocked'        => 0,
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'nickname' => $validated['nickname'],
+            'password' => Hash::make($validated['password']),
+            'type' => 'A', // Forçado como Administrator
+            'coins_balance' => 0,   // Admins não podem ter moedas
+            'blocked' => 0,
         ]);
 
         return new UserResource($admin);
@@ -94,7 +93,7 @@ class UserManagementController extends Controller
 
         return response()->json([
             'message' => "O jogador {$user->nickname} foi {$status} com sucesso.",
-            'user'    => new UserResource($user)
+            'user' => new UserResource($user)
         ]);
     }
 
@@ -113,8 +112,8 @@ class UserManagementController extends Controller
 
         // Requisito G1/G5: Se tiver transações ou jogos multiplayer, usar soft-delete.
         $hasActivity = $user->coinTransactions()->exists() ||
-                       $user->gamesAsPlayer1()->exists() ||
-                       $user->gamesAsPlayer2()->exists();
+            $user->gamesAsPlayer1()->exists() ||
+            $user->gamesAsPlayer2()->exists();
 
         if ($hasActivity) {
             $user->delete(); // Soft-delete (preserva registos na BD)

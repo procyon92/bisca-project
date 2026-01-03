@@ -63,13 +63,18 @@ class GameController extends Controller
         $total = $fullHistory->count();
         $lastPage = (int) ceil($total / $perPage);
         $paginatedItems = $fullHistory->forPage($currentPage, $perPage)->values();
+        $from = $total ? ($currentPage - 1) * $perPage + 1 : 0;
+        $to = $total ? min($currentPage * $perPage, $total) : 0;
 
         return response()->json([
             'data' => $paginatedItems,
             'meta' => [
                 'total' => $total,
                 'current_page' => $currentPage,
-                'last_page' => $lastPage
+                'last_page' => $lastPage,
+                'from' => $from, 
+                'to' => $to,    
+                'per_page' => $perPage
             ]
         ]);
     }
@@ -301,13 +306,18 @@ class GameController extends Controller
         $total = $fullHistory->count();
         $lastPage = (int) ceil($total / $perPage);
         $paginatedItems = $fullHistory->forPage($currentPage, $perPage)->values();
+        $from = $total ? ($currentPage - 1) * $perPage + 1 : 0;
+        $to = $total ? min($currentPage * $perPage, $total) : 0;
 
         return response()->json([
             'data' => $paginatedItems,
             'meta' => [
                 'total' => $total,
                 'current_page' => $currentPage,
-                'last_page' => $lastPage
+                'last_page' => $lastPage,
+                'from' => $from,
+                'to' => $to,
+                'per_page' => $perPage
             ]
         ]);
     }
