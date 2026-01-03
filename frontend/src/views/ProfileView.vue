@@ -186,9 +186,9 @@
           <div v-if="user.type === 'P'" class="pt-4 text-center">
             <button
               @click="showDeleteModal = true"
-              class="text-red-400 text-[10px] font-black uppercase tracking-tighter hover:text-red-600 hover:underline transition-colors"
+              class="text-slate-400 text-[10px] font-black uppercase tracking-tighter hover:text-amber-600 hover:underline transition-colors"
             >
-              Apagar conta permanentemente
+              Desativar conta
             </button>
           </div>
         </div>
@@ -224,14 +224,19 @@
       <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
         <div class="p-8 text-center space-y-4">
           <div
-            class="mx-auto bg-red-100 w-16 h-16 rounded-full flex items-center justify-center text-red-600 text-3xl mb-2"
+            class="mx-auto bg-amber-100 w-16 h-16 rounded-full flex items-center justify-center text-amber-600 text-3xl mb-2"
           >
-            ⚠️
+            🔄
           </div>
-          <h3 class="text-xl font-black text-slate-900 uppercase">Eliminar Conta</h3>
+
+          <h3 class="text-xl font-black text-slate-900 uppercase">Desativar Conta</h3>
+
           <p class="text-sm text-slate-500 leading-relaxed font-medium">
-            Esta ação é permanente. Todo o teu histórico será perdido.
+            O teu saldo de moedas será zerado. O histórico de jogos e transações será preservado
+            para fins estatísticos, e poderás restaurar a tua conta mais tarde através do menu de
+            registo.
           </p>
+
           <div class="pt-4">
             <Label class="text-[10px] font-black uppercase text-slate-400 block mb-2"
               >Confirma com a tua password</Label
@@ -240,20 +245,22 @@
               v-model="deletePassword"
               type="password"
               placeholder="••••••••"
-              class="text-center h-12"
+              class="text-center h-12 focus:ring-amber-500 border-slate-200"
             />
           </div>
         </div>
+
         <div class="bg-slate-50 p-4 flex gap-3">
-          <Button variant="outline" @click="closeDeleteModal" class="flex-1 font-bold"
-            >CANCELAR</Button
-          >
+          <Button variant="outline" @click="closeDeleteModal" class="flex-1 font-bold">
+            CANCELAR
+          </Button>
+
           <Button
-            class="bg-red-600 hover:bg-red-700 text-white flex-1 font-bold"
+            class="bg-amber-600 hover:bg-amber-700 text-white flex-1 font-bold border-none"
             @click="confirmDeleteAccount"
             :disabled="isDeleting || !deletePassword"
           >
-            {{ isDeleting ? 'A APAGAR...' : 'SIM, ELIMINAR' }}
+            {{ isDeleting ? 'A PROCESSAR...' : 'CONFIRMAR' }}
           </Button>
         </div>
       </div>
@@ -391,48 +398,43 @@ const confirmDeleteAccount = async () => {
   isDeleting.value = true
 
   try {
-    // 2. Desligar Sockets PREVENTIVAMENTE (Crucial!)
-    // Isto impede que o socket tente reconectar ou enviar pings quando o token morrer
+    // 2. Desligar Sockets PREVENTIVAMENTE
     if (socketService) {
-        socketService.disconnect()
+      socketService.disconnect()
     }
 
-    // 3. Enviar o pedido de eliminação
+    // 3. Enviar o pedido de desativação
     await apiStore.delete(`users/${user.value.id}`, {
       data: { password: deletePassword.value },
     })
 
     // --- PONTO DE NÃO RETORNO ---
-    // Se chegámos aqui, a API respondeu 200 OK com o JSON que mostraste.
 
-    // 4. Limpar autenticação imediatamente para parar pedidos do Axios
+    // 4. Limpar autenticação e sessão
     authStore.token = null
-    authStore.clearSession() // A tua action que limpa localStorage e headers
+    authStore.clearSession()
 
     // 5. Limpar estado do jogo (se existir)
     if (gameStore) gameStore.resetState()
 
-    // 6. Feedback e Redirecionamento
-    toastStore.showSuccess('Conta eliminada com sucesso.')
+    // 6. Feedback e Redirecionamento (Texto ajustado para "Desativada")
+    toastStore.showSuccess('Conta desativada. Poderás restaurá-la no menu de registo.')
     router.push('/login')
-
   } catch (error) {
-    // BLINDAGEM CONTRA ERROS 401 (O "Falso Positivo")
-    // Se o erro for 401, significa que a conta JÁ FOI apagada e o token expirou.
-    // Para o utilizador, isto é um SUCESSO.
+    // BLINDAGEM CONTRA ERROS 401 (Falso Positivo)
     if (error.response?.status === 401) {
-        authStore.clearSession()
-        toastStore.showSuccess('Conta eliminada com sucesso.')
-        router.push('/login')
-        return
+      authStore.clearSession()
+      toastStore.showSuccess('Conta desativada com sucesso.')
+      router.push('/login')
+      return
     }
 
-    // Apenas mostra erro se for outra coisa (ex: password errada - 422 ou 403)
-    toastStore.showError(error.response?.data?.message || 'Erro ao eliminar conta.')
+    // Erro real (ex: password errada)
+    toastStore.showError(error.response?.data?.message || 'Erro ao desativar conta.')
 
-    // Se falhou mesmo (ex: password errada), voltamos a ligar o socket
+    // Se falhou (ex: password errada), reativamos o socket
     if (socketService && !socketService.connected) {
-        socketService.init()
+      socketService.init()
     }
   } finally {
     isDeleting.value = false
