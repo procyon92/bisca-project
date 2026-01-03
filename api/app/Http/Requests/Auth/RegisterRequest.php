@@ -8,7 +8,7 @@ class RegisterRequest extends FormRequest
 {
     /**
      * Determina se o utilizador está autorizado a fazer este pedido.
-     * O registo é uma operação pública aberta a qualquer visitante.
+     * O registo é uma operação pública aberta a qualquer visitante que pretenda criar uma conta de jogador.
      */
     public function authorize(): bool
     {
@@ -17,33 +17,32 @@ class RegisterRequest extends FormRequest
 
     /**
      * G1/NF6: Regras de validação para o registo de novos utilizadores.
-     * Implementa os requisitos de unicidade, formato e segurança.
-     *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * Implementa os requisitos de unicidade, formato e as restrições de segurança obrigatórias.
+     * * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
-            // Nome real do utilizador conforme fornecido
+            // O nome real do utilizador é obrigatório para o perfil.
             'name' => 'required|string|max:255',
 
-            // O email deve ser único e seguir o formato padrão
+            // O email deve ser único na plataforma para servir como credencial de autenticação.
             'email' => 'required|string|email|max:255|unique:users,email',
 
-            // O nickname deve ser único e ter no máximo 20 caracteres
+            // O nickname deve ser único e é limitado a 20 caracteres para exibição em jogos e leaderboards.
             'nickname' => 'required|string|max:20|unique:users,nickname',
 
-            // A password deve ter no mínimo 3 caracteres
+            // A password deve ter um comprimento mínimo de 3 caracteres conforme especificado.
             'password' => 'required|string|min:3|confirmed',
 
-            // A foto ou avatar é opcional e validada por tipo e tamanho 
+            // O upload de uma foto ou avatar é opcional no momento do registo.
             'photo_file' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:4096',
         ];
     }
 
     /**
      * NF5: Mensagens de erro personalizadas em Português de Portugal.
-     * Melhora a clareza das interações e reduz o esforço do utilizador.
+     * Este bloco melhora a usabilidade ao fornecer feedback claro e contextualizado ao utilizador.
      */
     public function messages(): array
     {

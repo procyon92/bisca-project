@@ -12,35 +12,35 @@ class GameMatch extends Model
     use HasFactory;
 
     /**
-     * O nome da tabela é 'matches' conforme definido no esquema.
+     * O nome da tabela é 'matches' conforme definido no esquema oficial.
      */
     protected $table = 'matches';
 
     /**
      * Atributos preenchíveis em massa.
-     * Inclui campos para o sistema de marcas (riscas) e stake (aposta).
+     * Este bloco inclui os campos necessários para o sistema de marcas (riscas) e o stake (aposta) acordado.
      */
     protected $fillable = [
-        'type',            // '3' ou '9' 
-        'status',          // 'Pending', 'Playing', 'Ended', 'Interrupted' 
-        'began_at',        // Início da partida
-        'ended_at',        // Fim da partida
-        'player1_user_id', // Criador da match
-        'player2_user_id', // Quem aceitou o desafio
-        'winner_user_id',  // Vencedor final
-        'loser_user_id',   // Derrotado
-        'player1_marks',   // Marcas acumuladas (alcançar 4 para ganhar)
-        'player2_marks',   // Marcas acumuladas
-        'player1_points',  // Pontos acumulados (ajuda em estatísticas)
-        'player2_points',  // Pontos acumulados
-        'total_time',      // Duração total em segundos
-        'stake',           // Valor da aposta por jogador (mínimo 3, máx 100)
-        'custom',          // JSON para dados extra
+        'type',            // G3: Variante '3' ou '9' cartas utilizada em toda a partida.
+        'status',          // G3: Estado da partida: 'Pending', 'Playing', 'Ended', 'Interrupted'.
+        'began_at',        // G4: Registo do início da partida para histórico.
+        'ended_at',        // G4: Registo do fim da partida para histórico.
+        'player1_user_id', // G3: ID do utilizador que criou a partida.
+        'player2_user_id', // G3: ID do utilizador que aceitou o desafio.
+        'winner_user_id',  // G3: Vencedor final da partida.
+        'loser_user_id',   // G3: Jogador derrotado na partida.
+        'player1_marks',   // G3: Marcas (riscas) acumuladas pelo P1; 4 marcas garantem a vitória.
+        'player2_marks',   // G3: Marcas (riscas) acumuladas pelo P2.
+        'player1_points',  // G4: Pontuação acumulada por P1 ao longo de todos os jogos da partida.
+        'player2_points',  // G4: Pontuação acumulada por P2 ao longo de todos os jogos da partida.
+        'total_time',      // G4: Duração total da partida em segundos.
+        'stake',           // G2/G3: Valor da aposta por jogador (mínimo 3, máximo 100 moedas).
+        'custom',          // NF7: Campo JSON para armazenar dados adicionais personalizados.
     ];
 
     /**
      * Conversão de tipos (Casts).
-     * Nota: total_time é decimal(8,2) no BD.
+     * Garante que os valores numéricos, datas e campos JSON sejam tratados corretamente pelo PHP.
      */
     protected function casts(): array
     {
@@ -61,6 +61,7 @@ class GameMatch extends Model
 
     /**
      * G3: Uma partida (Match) contém vários jogos (Games).
+     * A partida prossegue através de vários jogos até um jogador atingir as 4 marcas.
      */
     public function games(): HasMany
     {
@@ -68,8 +69,9 @@ class GameMatch extends Model
     }
 
     /**
-     * G1/G5: Jogadores associados. Usamos withTrashed() porque contas 
-     * removidas com histórico devem ser preservadas (soft-delete).
+     * G1/G5: Relacionamentos com os utilizadores.
+     * NF7: O uso de withTrashed() é fundamental para preservar o histórico de partidas multiplayer
+     * mesmo que uma conta de jogador seja removida (soft-delete).
      */
     public function player1(): BelongsTo
     {
@@ -87,8 +89,9 @@ class GameMatch extends Model
     }
 
     /**
-     * G2: Transações financeiras desta partida. 
-     * Crucial para auditar quem pagou o stake e quem recebeu o prémio.
+     * G2: Transações financeiras desta partida.
+     * Este relacionamento permite auditar o fluxo de moedas, incluindo o pagamento do stake
+     * e o prémio final ao vencedor (Soma dos Stakes - 1 moeda de comissão).
      */
     public function transactions(): HasMany
     {

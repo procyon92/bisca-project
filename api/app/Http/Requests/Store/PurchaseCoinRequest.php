@@ -6,18 +6,34 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class PurchaseCoinRequest extends FormRequest
 {
+    /**
+     * G5: Determina se o utilizador está autorizado a realizar a compra.
+     * Os administradores estão impedidos de possuir moedas ou realizar jogos, pelo que a compra
+     * é exclusiva para jogadores (tipo 'P').
+     */
     public function authorize(): bool
     {
-        // G5: Admins não podem realizar compras
         return $this->user() && $this->user()->type === 'P';
     }
 
+    /**
+     * G2/C3: Regras de validação para a compra de moedas.
+     * Implementa a validação de formatos de pagamento e as regras específicas do simulador externo.
+     *
+     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     */
     public function rules(): array
     {
         return [
+            /**
+             * C3: Tipos de pagamento aceites pelo Gateway.
+             */
             'type' => 'required|string|in:MBWAY,PAYPAL,IBAN,MB,VISA',
 
-            // C3: Valor positivo inteiro entre 1 e 99
+            /**
+             * C3: O valor deve ser um inteiro positivo entre 1 e 99.
+             * Inclui a simulação de insuficiência de fundos baseada em limites por método.
+             */
             'value' => [
                 'required',
                 'integer',
@@ -25,7 +41,8 @@ class PurchaseCoinRequest extends FormRequest
                 'max:99',
                 function ($attribute, $value, $fail) {
                     $type = $this->input('type');
-                    // Regras de simulação de limite de saldo por método
+
+                    // Limites máximos simulados para desencadear erros de fundos insuficientes
                     $limits = [
                         'MBWAY' => 5,
                         'PAYPAL' => 10,
@@ -40,6 +57,10 @@ class PurchaseCoinRequest extends FormRequest
                 }
             ],
 
+            /**
+             * C3: Validação da Referência baseada no tipo de pagamento.
+             * Inclui padrões que o simulador trata como contas inexistentes para testar erros da plataforma.
+             */
             'reference' => [
                 'required',
                 'string',
@@ -48,54 +69,55 @@ class PurchaseCoinRequest extends FormRequest
 
                     switch ($type) {
                         case 'MBWAY':
-                            // Base: 9 dígitos a começar por 9
+                            // 9 dígitos a começar por 9
                             if (!preg_match('/^9\d{8}$/', $value)) {
                                 $fail('A referência MBWAY deve ter 9 dígitos e começar por 9.');
                             }
-                            // Simulação: Rejeita se começar por 90
+                            // Simulação de erro: Números começados por "90"
                             if (str_starts_with($value, '90')) {
                                 $fail('O simulador trata números começados por "90" como inexistentes.');
                             }
                             break;
 
                         case 'PAYPAL':
+                            // Email válido
                             if (!filter_var($value, FILTER_VALIDATE_EMAIL)) {
                                 $fail('A referência PAYPAL deve ser um email válido.');
                             }
-                            // Simulação: Rejeita se começar por "xx"
+                            // Simulação de erro: Emails começados por "xx"
                             if (str_starts_with(strtolower($value), 'xx')) {
                                 $fail('O simulador trata emails começados por "xx" como inexistentes.');
                             }
                             break;
 
                         case 'IBAN':
-                            // Base: 2 letras e 23 dígitos
+                            // 2 letras e 23 dígitos
                             if (!preg_match('/^[A-Z]{2}\d{23}$/', $value)) {
                                 $fail('A referência IBAN deve ter 2 letras seguidas de 23 dígitos.');
                             }
-                            // Simulação: Rejeita se começar por "XX"
+                            // Simulação de erro: IBANs começados por "XX"
                             if (str_starts_with(strtoupper($value), 'XX')) {
                                 $fail('O simulador trata IBANs começados por "XX" como inexistentes.');
                             }
                             break;
 
                         case 'MB':
-                            // Base: 5 dígitos, hífen, 9 dígitos
+                            // 5 dígitos (entidade), hífen, 9 dígitos (referência)
                             if (!preg_match('/^\d{5}-\d{9}$/', $value)) {
                                 $fail('A referência MB deve estar no formato 00000-000000000.');
                             }
-                            // Simulação: Rejeita se entidade começar por 9
+                            // Simulação de erro: Entidades começadas por 9
                             if (str_starts_with($value, '9')) {
                                 $fail('O simulador trata entidades começadas por "9" como inexistentes.');
                             }
                             break;
 
                         case 'VISA':
-                            // Base: 16 dígitos a começar por 4
+                            // 16 dígitos a começar por 4
                             if (!preg_match('/^4\d{15}$/', $value)) {
                                 $fail('A referência VISA deve ter 16 dígitos e começar por 4.');
                             }
-                            // Simulação: Rejeita se começar por 40
+                            // Simulação de erro: Cartões começados por "40"
                             if (str_starts_with($value, '40')) {
                                 $fail('O simulador trata cartões começados por "40" como inexistentes.');
                             }
@@ -106,20 +128,20 @@ class PurchaseCoinRequest extends FormRequest
         ];
     }
 
-   public function messages(): array
-{
-    return [
-        // Validações de Tipo e Valor Base
-        'type.required'    => 'É obrigatório selecionar um método de pagamento.',
-        'type.in'          => 'O método de pagamento selecionado não é suportado.',
-        'value.required'   => 'Deves indicar o valor que pretendes comprar.',
-        'value.integer'    => 'O valor deve ser um número inteiro (incrementos de 1€).',
-        'value.min'        => 'A compra mínima permitida é de 1€.',
-        'value.max'        => 'O limite máximo por transação é de 99€.',
-
-        // Validação da Referência (Campo genérico)
-        'reference.required' => 'A referência de pagamento é obrigatória.',
-        'reference.string'   => 'A referência deve ser um texto válido.',
-    ];
-}
+    /**
+     * NF5: Mensagens de erro em Português de Portugal para melhorar a usabilidade.
+     */
+    public function messages(): array
+    {
+        return [
+            'type.required'    => 'É obrigatório selecionar um método de pagamento.',
+            'type.in'          => 'O método de pagamento selecionado não é suportado.',
+            'value.required'   => 'Deves indicar o valor que pretendes comprar.',
+            'value.integer'    => 'O valor deve ser um número inteiro (incrementos de 1€).',
+            'value.min'        => 'A compra mínima permitida é de 1€.',
+            'value.max'        => 'O limite máximo por transação é de 99€.',
+            'reference.required' => 'A referência de pagamento é obrigatória.',
+            'reference.string'   => 'A referência deve ser um texto válido.',
+        ];
+    }
 }

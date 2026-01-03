@@ -16,27 +16,34 @@ use Illuminate\Support\Facades\DB;
 class UserController extends Controller
 {
     /**
-     * G1: Devolve os dados do perfil do utilizador.
-     * Route: GET /api/users/{user}
+     * G1: Consulta de Perfil.
+     * Este bloco devolve os dados de um utilizador específico.
+     * O uso de UserResource garante que campos sensíveis, como a password, não sejam expostos.
      */
     public function show(User $user)
     {
-        // O UserResource garante que dados sensíveis não são expostos indevidamente.
         return new UserResource($user);
     }
 
     /**
-     * G1: Atualiza o perfil do utilizador (Email, Nickname, Foto, Password).
-     * Route: PATCH/PUT /api/users/{user}
+     * G1: Atualização de Perfil.
+     * Permite ao utilizador autenticado alterar o seu email, nickname, nome, foto e password.
+     * Este bloco também lida com permissões administrativas para alteração de tipos de conta.
      */
     public function update(UpdateProfileRequest $request, User $user)
     {
-        // NF7: Autorização via Policy ou verificação direta (Próprio ou Admin).
+        /**
+         * NF7: Autorização de Segurança.
+         * Garante que um utilizador apenas atualiza o seu próprio perfil, a menos que seja um Administrador.
+         */
         $this->authorize('update', $user);
 
         $validated = $request->validated();
 
-        // Gestão de Avatar: Substituição ou Remoção
+        /**
+         * G1: Gestão de Foto/Avatar.
+         * Implementa a lógica de substituição ou remoção física do ficheiro no disco se o utilizador optar por apagar a foto.
+         */
         if ($request->boolean('delete_photo') || $request->hasFile('photo_file')) {
             if ($user->photo_avatar_filename) {
                 Storage::disk('public')->delete('photos_avatars/' . $user->photo_avatar_filename);
@@ -49,17 +56,22 @@ class UserController extends Controller
             $user->photo_avatar_filename = basename($path);
         }
 
-        // Atualização dos campos básicos
+        // Atualização dos campos fundamentais do perfil.
         $user->fill([
             'name'     => $validated['name'],
             'email'    => $validated['email'],
             'nickname' => $validated['nickname'] ?? null,
         ]);
 
+        // Encriptação da nova password se esta tiver sido fornecida no pedido.
         if (!empty($validated['password'])) {
             $user->password = Hash::make($validated['password']);
         }
 
+        /**
+         * G5: Gestão Administrativa.
+         * Permite que administradores alterem o tipo de conta ('A' ou 'P'), impedindo que removam os seus próprios privilégios.
+         */
         if ($request->user()->type === 'A' && $request->has('type')) {
             $newType = $request->input('type');
             if ($user->id === $request->user()->id && $newType !== 'A') {
@@ -76,19 +88,26 @@ class UserController extends Controller
     }
 
     /**
-     * G1/G5: Remoção de conta com lógica de integridade de dados.
-     * Route: DELETE /api/users/{user}
+     * G1/G5: Remoção de Conta.
+     * Este bloco implementa a eliminação de contas com proteção contra perda de histórico.
+     * Se houver atividade financeira ou de jogo, a conta é apenas "desativada" (soft-delete).
      */
     public function destroy(Request $request, User $user)
     {
         $this->authorize('delete', $user);
 
-        // G5: Administradores não podem remover a própria conta.
+        /**
+         * G5: Restrição de Administrador.
+         * Impede que um administrador apague a sua própria conta através deste endpoint.
+         */
         if ($user->type === 'A' && $request->user()->id === $user->id) {
             return response()->json(['message' => 'Administradores não podem apagar a própria conta.'], 403);
         }
 
-        // G1: Exigir confirmação de password se o próprio estiver a apagar a conta.
+        /**
+         * G1: Confirmação de Segurança.
+         * Exige a password atual para confirmar a eliminação voluntária da conta, protegendo contra acessos indevidos.
+         */
         if ($request->user()->id === $user->id) {
             $request->validate(['password' => 'required|string']);
             if (!Hash::check($request->password, $user->password)) {
@@ -98,21 +117,29 @@ class UserController extends Controller
             }
         }
 
-        // G5: Verificar se existe atividade (Transações ou Jogos Multiplayer).
+        /**
+         * G5: Verificação de Integridade.
+         * Verifica se o utilizador já realizou transações ou jogou partidas multiplayer.
+         */
         $hasActivity = CoinTransaction::where('user_id', $user->id)->exists() ||
                        Game::where('player1_user_id', $user->id)->orWhere('player2_user_id', $user->id)->exists();
 
         return DB::transaction(function () use ($user, $hasActivity) {
             if ($hasActivity) {
-                // G1/G5: Soft-Delete para preservar integridade dos registos.
-                // O utilizador perde todas as moedas associadas.
+                /**
+                 * G1/G5: Remoção Lógica (Soft-Delete).
+                 * O utilizador perde as moedas, mas os registos históricos são preservados para integridade da plataforma.
+                 */
                 $user->update(['coins_balance' => 0]);
                 $user->delete();
 
                 return response()->json(['message' => 'A conta foi desativada com sucesso. O histórico foi preservado.']);
             }
 
-            // Hard-Delete: Remoção física se não houver atividade.
+            /**
+             * Remoção Física (Hard-Delete).
+             * Se não houver atividade, todos os dados e ficheiros (foto) são removidos permanentemente.
+             */
             if ($user->photo_avatar_filename) {
                 Storage::disk('public')->delete('photos_avatars/' . $user->photo_avatar_filename);
             }

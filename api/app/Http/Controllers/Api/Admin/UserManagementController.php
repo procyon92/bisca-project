@@ -13,20 +13,19 @@ class UserManagementController extends Controller
 {
     /**
      * G5: Listar todos os utilizadores (jogadores e administradores).
-     * Permite monitorização e manutenção da plataforma.
+     * Este bloco permite a monitorização global da plataforma, permitindo filtrar por tipo,
+     * estado de bloqueio ou termos de pesquisa específicos.
      */
     public function index(Request $request)
     {
         $query = User::query();
 
-        // 1. Filtro de Tipo (Ajustado)
-        // Se 'type' for enviado, filtramos por ele (ex: 'P' ou 'A')
-        // Se NÃO for enviado, não aplicamos o filtro 'where type', permitindo ver 'Todos'.
+        // NF8: Filtro de Tipo opcional para permitir a visualização de "Todos" ou categorias específicas (A/P).
         if ($request->filled('type')) {
             $query->where('type', $request->query('type'));
         }
 
-        // 2. Pesquisa avançada (Mantida)
+        // NF5: Pesquisa avançada para facilitar a localização de contas por nome, nickname ou email.
         if ($request->filled('search')) {
             $search = $request->query('search');
             $query->where(function ($q) use ($search) {
@@ -36,12 +35,12 @@ class UserManagementController extends Controller
             });
         }
 
-        // 3. Filtro de Bloqueados (Mantido)
+        // G5: Filtro de utilizadores bloqueados para rápida identificação de contas restritas.
         if ($request->filled('blocked')) {
             $query->where('blocked', $request->query('blocked'));
         }
 
-        // Ordenação e Paginação
+        // NF8: Ordenação por nome e paginação para otimizar o carregamento da lista no cliente Vue.js.
         $users = $query->orderBy('name')->paginate(10);
 
         return UserResource::collection($users);
@@ -49,15 +48,17 @@ class UserManagementController extends Controller
 
     /**
      * G5: Criar uma nova conta de administrador.
-     * Apenas administradores existentes podem criar outros administradores.
+     * Este bloco garante que novos administradores só podem ser criados por outros administradores
+     * e não via registo público, cumprindo a restrição de segurança da plataforma.
      */
     public function store(Request $request)
     {
+        // NF6/G1: Validação rigorosa dos dados, exigindo unicidade e o mínimo de 3 caracteres na password.
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users,email',
             'nickname' => 'required|string|max:20|unique:users,nickname',
-            'password' => 'required|string|min:3', // Mínimo de 3 caracteres conforme G1
+            'password' => 'required|string|min:3',
         ]);
 
         $admin = User::create([
@@ -65,8 +66,8 @@ class UserManagementController extends Controller
             'email' => $validated['email'],
             'nickname' => $validated['nickname'],
             'password' => Hash::make($validated['password']),
-            'type' => 'A', // Forçado como Administrator
-            'coins_balance' => 0,   // Admins não podem ter moedas
+            'type' => 'A',          // G5: Define explicitamente o tipo como Administrador.
+            'coins_balance' => 0,   // G5: Garante que administradores não possuem moedas.
             'blocked' => 0,
         ]);
 
@@ -75,11 +76,12 @@ class UserManagementController extends Controller
 
     /**
      * G5: Bloquear ou desbloquear um jogador.
-     * Interrompe o acesso imediato via middleware 'not_blocked'.
+     * Este bloco permite suspender o acesso de jogadores que infrinjam as regras,
+     * protegendo a integridade dos jogos multiplayer.
      */
     public function toggleBlock(User $user)
     {
-        // Requisito G5: Administradores só bloqueiam jogadores, não outros admins.
+        // G5: Proteção que impede que administradores bloqueiem outros administradores.
         if ($user->type === 'A') {
             return response()->json([
                 'message' => 'Não é permitido bloquear ou desbloquear contas de administradores.'
@@ -98,29 +100,31 @@ class UserManagementController extends Controller
     }
 
     /**
-     * G5: Remover conta de utilizador (exceto a própria).
-     * Aplica Soft-Delete se houver atividade prévia para preservar integridade.
+     * G5: Remover conta de utilizador.
+     * Este bloco gere a eliminação de contas, aplicando obrigatoriamente "soft-delete" se houver histórico
+     * financeiro ou de jogo para preservar a integridade dos dados da plataforma.
      */
     public function destroy(Request $request, User $user)
     {
-        // Administradores não podem remover as suas próprias contas.
+        // G5: Restrição que impede um administrador de remover a sua própria conta.
         if ($request->user()->id === $user->id) {
             return response()->json([
                 'message' => 'Um administrador não pode remover a sua própria conta.'
             ], 403);
         }
 
-        // Requisito G1/G5: Se tiver transações ou jogos multiplayer, usar soft-delete.
+        // G5: Verificação de atividade prévia (transações ou jogos multiplayer).
         $hasActivity = $user->coinTransactions()->exists() ||
             $user->gamesAsPlayer1()->exists() ||
             $user->gamesAsPlayer2()->exists();
 
         if ($hasActivity) {
-            $user->delete(); // Soft-delete (preserva registos na BD)
+            // G5: Aplica soft-delete para manter registos históricos obrigatórios.
+            $user->delete();
             return response()->json(['message' => 'Conta de jogador removida logicamente (soft-delete) para preservar o histórico.']);
         }
 
-        // Se não houver atividade, pode ser removido permanentemente.
+        // Caso a conta não tenha atividade, procede-se à remoção física da base de dados.
         $user->forceDelete();
         return response()->json(['message' => 'Conta removida permanentemente da plataforma.']);
     }

@@ -12,32 +12,37 @@ use Exception;
 class GameTransactionService
 {
     /**
-     * G2: Processa uma transação de moedas.
-     * Compatível com os tipos: 'Bonus', 'Coin purchase', 'Game fee', 'Match stake', 'Game payout', 'Match payout'.
+     * G2: Processamento Atómico de Transações.
+     * Este método garante que o saldo do utilizador e o registo histórico são atualizados
+     * em simultâneo. Utiliza "Pessimistic Locking" para evitar Race Conditions.
      */
     public function process(User $user, string $typeName, int $amount, ?int $gameId = null, ?int $matchId = null, ?array $customData = null): CoinTransaction
     {
-        // SEGURANÇA: Trabalhamos sempre com valor absoluto.
-        // O tipo da transação (C ou D) é que define se soma ou subtrai.
+        // SEGURANÇA: Trabalhamos sempre com o valor absoluto para evitar erros de sinal.
+        // A natureza (Crédito ou Débito) é definida pela configuração do tipo na BD.
         $absAmount = abs($amount);
 
         return DB::transaction(function () use ($user, $typeName, $absAmount, $gameId, $matchId, $customData) {
 
-            // 1. Procurar o tipo exato na BD
+            // 1. Validação do Tipo de Transação
             $type = CoinTransactionType::where('name', $typeName)->first();
 
             if (!$type) {
-                throw new Exception("Tipo de transação '{$typeName}' não encontrado no Seeder.");
+                throw new Exception("Tipo de transação '{$typeName}' não encontrado.");
             }
 
-            // 2. Lock para evitar Race Conditions (Atomicidade)
+            /**
+             * 2. Atomicidade e Bloqueio (Concurrency Control).
+             * lockForUpdate() impede que outros processos alterem o saldo deste utilizador
+             * até que esta transação termine (Requisito NF7).
+             */
             $userRefresh = User::where('id', $user->id)->lockForUpdate()->first();
 
             if ($userRefresh->type === 'A') {
                 throw new Exception("Administradores não podem realizar transações de jogo.");
             }
 
-            // 3. Verifica se é Débito (D) ou Crédito (C)
+            // 3. Lógica de Saldo (Débito vs Crédito)
             $isDebit = ($type->type === 'D');
 
             if ($isDebit) {
@@ -51,12 +56,14 @@ class GameTransactionService
 
             $userRefresh->save();
 
-            // 4. Cria o registo histórico
+            /**
+             * 4. Registo Histórico Imutável (G2).
+             * Persiste o movimento com o sinal correto para facilitar consultas de extrato.
+             */
             return CoinTransaction::create([
                 'user_id' => $user->id,
                 'coin_transaction_type_id' => $type->id,
                 'transaction_datetime' => Carbon::now(),
-                // No histórico: negativo se for débito, positivo se for crédito
                 'coins' => $isDebit ? -$absAmount : $absAmount,
                 'game_id' => $gameId,
                 'match_id' => $matchId,
@@ -66,27 +73,26 @@ class GameTransactionService
     }
 
     /**
-     * G1: Bónus de boas-vindas.
-     * Usa o tipo: 'Bonus' (ID 1)
+     * G1: Atribuição de Bónus de Boas-vindas.
+     * Chamado automaticamente após o registo bem-sucedido de um novo jogador.
      */
     public function awardWelcomeBonus(User $user): void
     {
-        $this->process($user, 'Bonus', 10, null, null, ['desc' => 'Welcome Bonus']);
+        $this->process($user, 'Bonus', 10, null, null, ['desc' => 'Bónus Inicial']);
     }
 
     /**
-     * G2: Reembolso de 1 moeda em caso de empate.
-     * MUDANÇA: Usa 'Bonus' porque 'Refund' não existe no teu Seeder.
+     * G2: Reembolso por Empate (60-60 pontos).
+     * Devolve uma moeda ao jogador como consolação conforme as regras de negócio.
      */
     public function refundDraw(User $user, int $gameId): void
     {
-        // Reutilizamos o tipo 'Bonus' (ID 1) que é Crédito
         $this->process($user, 'Bonus', 1, $gameId, null, ['desc' => 'Draw Refund']);
     }
 
     /**
-     * G2/G3: Pagamento ao vencedor de um Match.
-     * Usa o tipo: 'Match payout' (ID 6)
+     * G2/G3: Atribuição de Prémio ao Vencedor da Match.
+     * O prémio é o dobro do stake menos a taxa de serviço (1 moeda) da plataforma.
      */
     public function awardMatchWinner(User $user, int $totalStake, int $matchId): void
     {
@@ -98,8 +104,8 @@ class GameTransactionService
     }
 
     /**
-     * G3: Cobrança de Stake ao entrar numa Match.
-     * Usa o tipo: 'Match stake' (ID 4)
+     * G3: Cobrança de Aposta (Stake).
+     * Retira o valor da aposta do saldo do utilizador no momento em que a Match começa.
      */
     public function collectMatchStake(User $user, int $stakeAmount, int $matchId): void
     {

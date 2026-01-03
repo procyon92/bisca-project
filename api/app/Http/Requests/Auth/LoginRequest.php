@@ -8,7 +8,7 @@ class LoginRequest extends FormRequest
 {
     /**
      * Determina se o utilizador está autorizado a fazer este pedido.
-     * O login é uma rota pública necessária para obter o token de acesso.
+     * O login é uma rota pública necessária para obter o token de acesso inicial.
      */
     public function authorize(): bool
     {
@@ -17,24 +17,23 @@ class LoginRequest extends FormRequest
 
     /**
      * G1/NF6: Regras de validação para as credenciais de acesso.
-     * O sistema utiliza obrigatoriamente o email e a password.
-     *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * Este bloco garante que os dados submetidos cumprem os requisitos mínimos para a autenticação.
+     * * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
-            // O email é obrigatório e deve seguir o formato padrão
+            // O email é o identificador único obrigatório para a autenticação no sistema.
             'email' => 'required|email|string',
 
-            // A password é obrigatória para a verificação contra o hash na BD 
+            // A password é obrigatória para validar a identidade do utilizador contra o hash guardado.
             'password' => 'required|string',
         ];
     }
 
     /**
      * NF5: Mensagens de erro personalizadas para melhorar a usabilidade.
-     * Garante que o utilizador recebe feedback claro em Português de Portugal.
+     * Este bloco fornece feedback claro em Português de Portugal, reduzindo o esforço do utilizador em caso de erro.
      */
     public function messages(): array
     {

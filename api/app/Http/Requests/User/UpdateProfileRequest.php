@@ -9,31 +9,36 @@ class UpdateProfileRequest extends FormRequest
 {
     /**
      * Determina se o utilizador está autorizado a fazer este pedido.
+     * Este bloco delega a autorização para a Policy ou para o Controller,
+     * simplificando a lógica de validação de dados (NF7).
      */
     public function authorize(): bool
     {
-        // A autorização lógica (se é o próprio ou Admin) é validada na Policy/Controller.
         return true;
     }
 
     /**
      * G1/NF6: Regras de validação para atualização do perfil.
-     * Permite a alteração de dados sensíveis mantendo a integridade da BD.
+     * Este método permite a alteração de dados sensíveis (email, nickname, password)
+     * garantindo que não existem conflitos com outros utilizadores na base de dados.
      *
      * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
-        // Obtemos o modelo User da rota para ignorar o registo atual nas validações de unicidade
+        // Obtemos o ID do utilizador através da rota para permitir que o sistema
+        // ignore o registo atual na validação de campos únicos como email e nickname.
         $routeParam = $this->route('user');
         $userId = is_object($routeParam) ? $routeParam->id : $routeParam;
-        $isPlayer = is_object($routeParam) ? ($routeParam->type === 'P') : false;
 
         return [
-            // Nome real do utilizador
+            // Nome real do utilizador conforme os requisitos de registo (G1).
             'name' => 'required|string|max:255',
 
-            // Email deve ser único, exceto para o próprio utilizador que está a atualizar
+            /**
+             * Validação de Email.
+             * Deve ser um email válido e único na tabela 'users', exceto para o utilizador atual.
+             */
             'email' => [
                 'required',
                 'string',
@@ -42,7 +47,10 @@ class UpdateProfileRequest extends FormRequest
                 Rule::unique('users')->ignore($userId),
             ],
 
-            // Nickname (máx 20 chars) deve ser único, ignorando o registo atual
+            /**
+             * Validação de Nickname.
+             * Requisito G1: O nickname deve ser único e ter no máximo 20 caracteres.
+             */
             'nickname' => [
                 'nullable',
                 'string',
@@ -50,19 +58,29 @@ class UpdateProfileRequest extends FormRequest
                 Rule::unique('users')->ignore($userId),
             ],
 
-            // Password é opcional na edição; se preenchida, segue a regra G1 (mínimo 3)
+            /**
+             * Validação de Password.
+             * É opcional na edição; se for fornecida, deve cumprir o mínimo de 3 caracteres (G1).
+             */
             'password' => 'nullable|string|min:3|confirmed',
 
-            // Avatar: suporte para upload de novos ficheiros ou manutenção do atual
+            /**
+             * Gestão de Avatar.
+             * Permite o upload opcional de novas imagens com limite de 4MB para otimização de performance (NF8).
+             */
             'photo_file' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:4096',
 
-            // Flag lógica para remoção de foto sem necessidade de upload de nova
+            /**
+             * Remoção de Foto.
+             * Flag lógica que permite ao utilizador remover o avatar atual sem carregar um novo ficheiro.
+             */
             'delete_photo' => 'nullable|boolean',
         ];
     }
 
     /**
-     * NF5: Mensagens de erro em Português de Portugal.
+     * NF5: Mensagens de erro personalizadas em Português de Portugal.
+     * Este bloco melhora a usabilidade ao fornecer feedback específico para falhas na atualização.
      */
     public function messages(): array
     {

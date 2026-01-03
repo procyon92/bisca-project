@@ -22,11 +22,14 @@ class GameController extends Controller
 
     /**
      * G4: HISTÓRICO UNIFICADO
+     * Este bloco recupera tanto jogos isolados (standalones) como partidas completas (matches) para o utilizador autenticado.
+     * Implementa a lógica de paginação manual para combinar diferentes modelos de dados numa única lista cronológica.
      */
     public function userHistory(Request $request)
     {
         $userId = $request->user()->id;
 
+        // Recupera matches onde o utilizador participou e que já terminaram.
         $matches = GameMatch::where(function ($q) use ($userId) {
             $q->where('player1_user_id', $userId)->orWhere('player2_user_id', $userId);
         })
@@ -35,6 +38,7 @@ class GameController extends Controller
             ->get()
             ->map(function ($match) {
                 $match->is_match_entry = true;
+                // NF3: Garante a consistência dos dados calculando marcas se estas não estiverem persistidas.
                 if (is_null($match->player1_marks) || is_null($match->player2_marks)) {
                     $match->player1_marks = $match->games->where('winner_user_id', $match->player1_user_id)->count();
                     $match->player2_marks = $match->games->where('winner_user_id', $match->player2_user_id)->count();
@@ -42,6 +46,7 @@ class GameController extends Controller
                 return $match;
             });
 
+        // Recupera jogos isolados (não pertencentes a matches) terminados.
         $standalones = Game::whereNull('match_id')
             ->where(function ($q) use ($userId) {
                 $q->where('player1_user_id', $userId)->orWhere('player2_user_id', $userId);
@@ -54,10 +59,12 @@ class GameController extends Controller
                 return $game;
             });
 
+        // Combina e ordena por data de início (mais recentes primeiro).
         $fullHistory = $matches->concat($standalones)->sortByDesc(function ($item) {
             return $item->began_at;
         })->values();
 
+        // NF5/NF8: Lógica de paginação manual para manter a performance da SPA.
         $perPage = 10;
         $currentPage = (int) $request->query('page', 1);
         $total = $fullHistory->count();
@@ -72,8 +79,8 @@ class GameController extends Controller
                 'total' => $total,
                 'current_page' => $currentPage,
                 'last_page' => $lastPage,
-                'from' => $from, 
-                'to' => $to,    
+                'from' => $from,
+                'to' => $to,
                 'per_page' => $perPage
             ]
         ]);
@@ -81,19 +88,18 @@ class GameController extends Controller
 
     /**
      * G3: INICIALIZAÇÃO DE JOGO
-     */
-    /**
-     * G3: INICIALIZAÇÃO DE JOGO
+     * Este bloco valida a criação de um novo jogo, gerindo a cobrança de taxas em moedas
+     * e distinguindo entre os modos Singleplayer (bot) e Multiplayer.
      */
     public function initGame(Request $request)
     {
+        // NF6: Validação rigorosa dos parâmetros de entrada conforme as regras de negócio.
         $validated = $request->validate([
             'player1_id' => 'required|exists:users,id',
             'player2_id' => 'nullable|exists:users,id',
             'type' => 'required|in:3,9',
             'stake' => 'required|integer|min:2|max:100',
             'is_match' => 'required|boolean',
-            // Validamos o mode para saber se cobramos, mas não o guardamos na BD
             'mode' => 'required|in:single,multi',
         ]);
 
@@ -101,40 +107,38 @@ class GameController extends Controller
             $p1 = User::findOrFail($validated['player1_id']);
             $matchId = null;
             $p2Id = $validated['player2_id'] ?? null;
-            $gameStatus = 'Playing'; // Singleplayer começa logo a jogar
+            $gameStatus = 'Playing';
 
             if ($validated['is_match']) {
-                // MATCH (Sempre Multiplayer e Pago)
+                // G3: Lógica para MATCH (Sempre multiplayer e com aposta mínima).
                 $matchController = app(GameMatchController::class);
                 $match = $matchController->createMatch($validated);
                 $matchId = $match->id;
                 $p2Id = $validated['player2_id'];
             } else {
-                // STANDALONE
+                // G3: Lógica para Jogo Standalone (Isolado).
                 if ($validated['mode'] === 'multi') {
-                    // Multiplayer: Cobra 2 moedas
+                    // G2: Cobra 2 moedas por jogo multiplayer standalone.
                     $this->transactionService->process($p1, 'Game fee', -2);
 
                     if ($p2Id) {
-                        // Se já convidou alguém diretamente
                         $p2 = User::findOrFail($p2Id);
                         $this->transactionService->process($p2, 'Game fee', -2);
                     } else {
-                        // Se não tem P2, fica 'Pending' à espera de alguém no Lobby
+                        // Se não houver adversário imediato, o jogo fica a aguardar no Lobby.
                         $gameStatus = 'Pending';
                     }
                 }
-                // Se for 'single', NÃO cobra nada e o P2 mantém-se NULL
+                // Nota: Jogos singleplayer contra bot não têm custo em moedas.
             }
 
             $game = Game::create([
                 'type' => $validated['type'],
-                'status' => $gameStatus, // Pending se for multi sem P2, Playing se for single
+                'status' => $gameStatus,
                 'player1_user_id' => $p1->id,
                 'player2_user_id' => $p2Id,
                 'match_id' => $matchId,
                 'began_at' => now(),
-                // Removido: 'mode' => ... (Não guardamos na BD)
             ]);
 
             return response()->json([
@@ -146,14 +150,14 @@ class GameController extends Controller
     }
 
     /**
-     * JOIN GAME (Player 2 entra)
+     * G3: ADESÃO A JOGO (Player 2 entra)
+     * Este bloco permite que um segundo jogador se junte a um jogo multiplayer que esteja em estado 'Pending'.
      */
     public function join(Request $request, Game $game)
     {
         $user = $request->user();
 
-        // Bloqueio Lógico: Se o jogo está 'Playing' e não tem Player 2, assumimos que é Singleplayer.
-        // Ninguém pode entrar num jogo Singleplayer a decorrer.
+        // NF7: Impede o acesso de utilizadores a jogos singleplayer já em curso.
         if ($game->status === 'Playing' && $game->player2_user_id === null) {
             return response()->json(['message' => 'Não podes entrar neste jogo.'], 403);
         }
@@ -167,14 +171,12 @@ class GameController extends Controller
         }
 
         return DB::transaction(function () use ($game, $user) {
-            // Se chegou aqui, é um jogo Multiplayer Standalone que estava 'Pending'
-
             if ($game->match_id) {
-                // Lógica de Match (se aplicável)
+                // Delega a lógica de entrada em partidas para o controlador específico.
                 $match = GameMatch::findOrFail($game->match_id);
                 app(GameMatchController::class)->joinMatch($match, $user);
             } else {
-                // Cobra as 2 moedas a quem entra
+                // G2: Cobra a taxa de entrada de 2 moedas ao segundo jogador.
                 $this->transactionService->process($user, 'Game fee', -2);
             }
 
@@ -191,7 +193,8 @@ class GameController extends Controller
     }
 
     /**
-     * G3: FINALIZAR JOGO
+     * G3: FINALIZAÇÃO E ATRIBUIÇÃO DE RESULTADOS
+     * Este bloco regista o fim de um jogo, calcula durações e aciona o pagamento de prémios.
      */
     public function completeGame(Request $request, Game $game)
     {
@@ -210,6 +213,7 @@ class GameController extends Controller
             $endTime = now();
             $totalSeconds = $game->began_at ? $game->began_at->diffInSeconds($endTime) : 0;
 
+            // NF3: Atualiza o registo do jogo com as pontuações e estado final.
             $game->update([
                 'status' => 'Ended',
                 'winner_user_id' => $validated['winner_id'],
@@ -222,8 +226,10 @@ class GameController extends Controller
             ]);
 
             if ($game->match_id) {
+                // Atualiza o progresso da partida (marks/riscas).
                 app(GameMatchController::class)->updateMatchProgress($game, $validated);
             } else {
+                // Gere os pagamentos de moedas para jogos isolados.
                 $this->handleStandalonePayouts($game);
             }
 
@@ -231,52 +237,55 @@ class GameController extends Controller
         });
     }
 
+    /**
+     * G2: CÁLCULO DE PAGAMENTOS STANDALONE
+     * Atribui prémios com base na pontuação final: 3 (vitória básica), 4 (capote) ou 6 (bandeira).
+     */
     private function handleStandalonePayouts(Game $game)
     {
-        // DETEÇÃO DE SINGLEPLAYER SEM COLUNA 'MODE':
-        // Se o jogo acabou e não tem Player 2 (ID é null), então foi contra o Bot.
-        // Em Singleplayer não há prémios nem moedas.
+        // NF8: Deteta se o jogo foi singleplayer (contra bot) e ignora pagamentos.
         if ($game->player2_user_id === null) {
             return;
         }
 
-        // Lógica normal para Multiplayer
+        // G2: Em caso de empate, reembolsa 1 moeda a cada jogador.
         if ($game->is_draw) {
             $this->transactionService->refundDraw($game->player1, $game->id);
             $this->transactionService->refundDraw($game->player2, $game->id);
             return;
         }
 
-        if (!$game->winner_user_id)
-            return;
+        if (!$game->winner_user_id) return;
 
+        // Determina o valor do prémio conforme a pontuação do vencedor.
         $winnerPoints = ($game->winner_user_id == $game->player1_user_id) ? $game->player1_points : $game->player2_points;
         $prize = ($winnerPoints == 120) ? 6 : (($winnerPoints >= 91) ? 4 : 3);
 
         $this->transactionService->process($game->winner, 'Game payout', $prize, $game->id);
     }
 
+    /**
+     * Auxiliar para identificar o perdedor com base no ID do vencedor.
+     */
     private function getLoserId($model, $winnerId)
     {
-        if (!$winnerId)
-            return null;
+        if (!$winnerId) return null;
         return ($winnerId == $model->player1_user_id) ? $model->player2_user_id : $model->player1_user_id;
     }
 
     /**
-     * G5: HISTÓRICO GLOBAL (Apenas para Admins)
-     * Nota: Assegura-te que a rota para isto tem o middleware 'isAdmin'
+     * G5: HISTÓRICO GLOBAL (Administração)
+     * Permite aos administradores visualizar todos os jogos e matches terminados na plataforma.
      */
     public function globalHistory(Request $request)
     {
-        // 1. Buscamos TODOS os Matches terminados (Sem filtrar por user)
+        // Recupera todos os matches finalizados na plataforma.
         $matches = GameMatch::with(['player1', 'player2', 'winner', 'games'])
             ->where('status', 'Ended')
-            ->orderBy('began_at', 'desc') // Ordenar logo aqui ajuda na performance
+            ->orderBy('began_at', 'desc')
             ->get()
             ->map(function ($match) {
                 $match->is_match_entry = true;
-                // Recalcular marcas se necessário (fallback)
                 if (is_null($match->player1_marks) || is_null($match->player2_marks)) {
                     $match->player1_marks = $match->games->where('winner_user_id', $match->player1_user_id)->count();
                     $match->player2_marks = $match->games->where('winner_user_id', $match->player2_user_id)->count();
@@ -284,7 +293,7 @@ class GameController extends Controller
                 return $match;
             });
 
-        // 2. Buscamos TODOS os Jogos Standalone terminados
+        // Recupera todos os jogos isolados finalizados na plataforma.
         $standalones = Game::whereNull('match_id')
             ->with(['player1', 'player2', 'winner'])
             ->where('status', 'Ended')
@@ -295,12 +304,12 @@ class GameController extends Controller
                 return $game;
             });
 
-        // 3. Juntar e Ordenar
+        // Combina as coleções para auditoria administrativa unificada.
         $fullHistory = $matches->concat($standalones)->sortByDesc(function ($item) {
             return $item->began_at;
         })->values();
 
-        // 4. Paginação Manual
+        // NF8: Paginação manual para visualização eficiente de grandes volumes de dados.
         $perPage = 10;
         $currentPage = (int) $request->query('page', 1);
         $total = $fullHistory->count();

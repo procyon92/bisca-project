@@ -16,11 +16,18 @@ use Illuminate\Validation\ValidationException;
 class AuthController extends Controller
 {
     /**
-     * G1: Regista um novo utilizador e atribui bónus de 10 moedas.
+     * G1: Registo de novos utilizadores.
+     * Este bloco lida com a criação de contas de jogadores, garantindo a unicidade de emails e nicknames,
+     * e atribuindo automaticamente o bónus de boas-vindas.
      * Route: POST /api/register
      */
     public function register(Request $request)
     {
+        /**
+         * G5/G1: Verificação de contas removidas logicamente (soft-delete).
+         * Se um utilizador tentar registar-se com um email que já existe mas foi "apagado",
+         * o sistema oferece a opção de recuperação para manter a integridade do histórico.
+         */
         $user = User::withTrashed()->where('email', $request->email)->first();
 
         if ($user && $user->trashed()) {
@@ -28,40 +35,55 @@ class AuthController extends Controller
                 'message' => 'Esta conta foi eliminada. Queres recuperá-la?',
                 'restore_available' => true,
                 'email' => $user->email
-            ], 409); // 409 indica Conflito
+            ], 409);
         }
-        // NF6: Validação de inputs conforme o modelo de negócio
+
+        /**
+         * NF6: Validação de inputs.
+         * Garante que a password tem o mínimo de 3 caracteres e que os campos
+         * obrigatórios respeitam o modelo de dados da plataforma.
+         */
         $validated = $request->validate([
             'name'       => 'required|string|max:255',
             'email'      => 'required|string|email|max:255|unique:users,email',
             'nickname'   => 'required|string|max:20|unique:users,nickname',
-            'password'   => 'required|string|min:3|confirmed', // Mínimo 3 chars
-            'photo_file' => 'nullable|image|max:4096',         // Foto opcional
+            'password'   => 'required|string|min:3|confirmed',
+            'photo_file' => 'nullable|image|max:4096',
         ]);
 
-        // Gestão de Avatar
+        /**
+         * G1: Gestão opcional de avatar.
+         * Armazena a imagem de perfil no sistema de ficheiros se o utilizador a fornecer.
+         */
         $photoFilename = null;
         if ($request->hasFile('photo_file')) {
             $path = $request->file('photo_file')->store('photos_avatars', 'public');
             $photoFilename = basename($path);
         }
 
-        // DB Transaction: Garante atomicidade (User + Bónus)
+        /**
+         * NF8: Transação de Base de Dados.
+         * Este bloco garante atomicidade: o utilizador só é criado se o bónus de 10 moedas
+         * for registado com sucesso no histórico de transações.
+         */
         $user = DB::transaction(function () use ($validated, $photoFilename) {
 
-            // Criar o Jogador ('P') com saldo inicial
+            // Criação do perfil do jogador ('P') com o bónus inicial definido nas regras.
             $newUser = User::create([
                 'name'                  => $validated['name'],
                 'email'                 => $validated['email'],
                 'nickname'              => $validated['nickname'],
                 'password'              => Hash::make($validated['password']),
                 'type'                  => 'P',
-                'coins_balance'         => 10, // Bónus de 10 moedas
+                'coins_balance'         => 10,
                 'blocked'               => 0,
                 'photo_avatar_filename' => $photoFilename,
             ]);
 
-            // G2: Registar a transação do bónus no histórico
+            /**
+             * G2: Registo da transação de bónus.
+             * Mantém o histórico imutável para consulta posterior pelo utilizador ou administrador.
+             */
             $bonusType = CoinTransactionType::firstOrCreate(
                 ['name' => 'bonus'],
                 ['type' => 'C']
@@ -78,7 +100,7 @@ class AuthController extends Controller
             return $newUser;
         });
 
-        // Login automático via Sanctum
+        // NF7: Geração de token de acesso para autenticação SPA via Sanctum.
         $token = $user->createToken('auth-token')->plainTextToken;
 
         return response()->json([
@@ -88,6 +110,11 @@ class AuthController extends Controller
         ], 201);
     }
 
+    /**
+     * G1: Recuperação de conta (Restore).
+     * Este bloco permite reativar uma conta que tenha sofrido soft-delete,
+     * validando novamente as credenciais para segurança.
+     */
     public function restore(Request $request)
     {
         $request->validate([
@@ -101,13 +128,15 @@ class AuthController extends Controller
             return response()->json(['message' => 'Credenciais incorretas para recuperação.'], 401);
         }
 
-        $user->restore(); // Recupera a conta [cite: 63]
+        // Restaura o acesso e preserva o histórico anterior de jogos e moedas.
+        $user->restore();
 
         return response()->json(['message' => 'Conta recuperada com sucesso!']);
     }
 
     /**
-     * G1: Autenticação de utilizadores.
+     * G1: Autenticação de utilizadores (Login).
+     * Valida as credenciais (email e password) e verifica o estado de bloqueio da conta.
      * Route: POST /api/login
      */
     public function login(Request $request)
@@ -119,14 +148,20 @@ class AuthController extends Controller
 
         $user = User::where('email', $request->email)->first();
 
-        // NF7: Verificação de credenciais e estado da conta
+        /**
+         * NF7: Verificação de credenciais.
+         * Protege os dados do utilizador contra acessos não autorizados.
+         */
         if (!$user || !Hash::check($request->password, $user->password)) {
             throw ValidationException::withMessages([
                 'email' => ['As credenciais introduzidas estão incorretas.'],
             ]);
         }
 
-        // G5: Bloqueio de acesso para utilizadores banidos
+        /**
+         * G5: Verificação de bloqueio administrativo.
+         * Impede que utilizadores marcados como bloqueados iniciem sessão na plataforma.
+         */
         if ($user->blocked) {
             return response()->json([
                 'message' => 'A sua conta encontra-se bloqueada. Contacte a administração.'
@@ -143,8 +178,8 @@ class AuthController extends Controller
     }
 
     /**
-     * Devolve os dados do utilizador autenticado.
-     * Route: GET /api/user
+     * G1: Obter perfil do utilizador autenticado.
+     * Retorna os detalhes do utilizador atual para preencher o perfil na SPA Vue.js.
      */
     public function me(Request $request)
     {
@@ -152,7 +187,8 @@ class AuthController extends Controller
     }
 
     /**
-     * G1: Encerra a sessão e revoga o token.
+     * G1: Terminar sessão (Logout).
+     * Revoga o token atual para garantir que o acesso é encerrado de forma segura.
      * Route: POST /api/logout
      */
     public function logout(Request $request)

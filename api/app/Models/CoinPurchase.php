@@ -11,33 +11,33 @@ class CoinPurchase extends Model
     use HasFactory;
 
     /**
-     * Tabela associada ao modelo.
+     * Tabela associada ao modelo conforme o esquema oficial da base de dados.
      */
     protected $table = 'coin_purchases';
 
     /**
-     * Desativamos os timestamps padrão (created_at/updated_at).
-     * A tabela utiliza 'purchase_datetime' conforme o esquema oficial.
+     * Desativação dos timestamps padrão do Laravel (created_at/updated_at).
+     * A tabela utiliza a coluna 'purchase_datetime' para registar o momento da transação.
      */
     public $timestamps = false;
 
     /**
-     * Atributos preenchíveis em massa.
-     * Inclui campos obrigatórios para auditoria administrativa (G5).
+     * Atributos preenchíveis em massa (Mass Assignment).
+     * Este bloco inclui os campos obrigatórios para o registo detalhado de compras externas (G2).
      */
     protected $fillable = [
-        'user_id',
-        'coin_transaction_id',
-        'euros',             // Valor em euros (decimal 8,2)
-        'payment_type',      // MBWAY, PAYPAL, IBAN, MB, VISA
-        'payment_reference', // Referência validada pelo gateway
-        'purchase_datetime', // Data e hora da compra
-        'custom',            // JSON para dados extra
+        'user_id',             // Identificador do comprador
+        'coin_transaction_id', // Ligação à transação de moedas correspondente
+        'euros',               // Montante real cobrado em Euros
+        'payment_type',        // Método utilizado: MBWAY, PAYPAL, IBAN, MB ou VISA
+        'payment_reference',   // Referência de pagamento validada pelo Gateway
+        'purchase_datetime',   // Data e hora da operação financeira
+        'custom',              // Campo JSON para informações adicionais da equipa
     ];
 
     /**
      * Conversão de tipos (Casts).
-     * Garante que os valores financeiros e datas sejam tratados corretamente.
+     * Este bloco garante que os valores financeiros (euros) e as datas sejam tratados como tipos nativos do PHP.
      */
     protected function casts(): array
     {
@@ -51,8 +51,9 @@ class CoinPurchase extends Model
     // --- RELACIONAMENTOS ---
 
     /**
-     * O comprador (Utilizador).
-     * Referencia a conta do jogador, mesmo que esta tenha sido removida (soft-delete).
+     * G5: O comprador associado à transação.
+     * Este bloco utiliza 'withTrashed' para garantir que o histórico de compras permanece acessível
+     * mesmo que o jogador tenha removido a sua conta (Soft-Delete).
      */
     public function user(): BelongsTo
     {
@@ -60,8 +61,9 @@ class CoinPurchase extends Model
     }
 
     /**
-     * A transação de moedas gerada por esta compra.
-     * Relação fundamental para o histórico de moedas (G2).
+     * G2: A transação de moedas gerada por esta compra.
+     * Este relacionamento é fundamental para cruzar os dados do histórico de moedas com o
+     * pagamento real processado pelo Gateway.
      */
     public function coinTransaction(): BelongsTo
     {

@@ -22,7 +22,9 @@ class GameMatchController extends Controller
     }
 
     /**
-     * G4: HISTÓRICO DE PARTIDAS
+     * G4: HISTÓRICO DE PARTIDAS.
+     * Este bloco recupera o histórico pessoal de partidas terminadas ou interrompidas do utilizador autenticado.
+     * Implementa paginação para garantir a performance da interface (NF8).
      */
     public function index(Request $request)
     {
@@ -41,26 +43,25 @@ class GameMatchController extends Controller
     }
 
     /**
-     * G3: CRIAÇÃO DA PARTIDA (Via HTTP/Lobby)
-     * Utiliza o método centralizado createMatch para evitar duplicação de lógica.
+     * G3: CRIAÇÃO DA PARTIDA.
+     * Este bloco lida com o pedido inicial de criação de uma partida no Lobby, definindo o tipo e a aposta (stake).
+     * Garante que a transação financeira inicial é processada corretamente.
      */
     public function store(Request $request)
     {
         $validated = $request->validate([
             'type'  => 'required|in:3,9',
-            'stake' => 'required|integer|min:3|max:100',
+            'stake' => 'required|integer|min:3|max:100', // Aposta mínima de 3 moedas conforme as regras.
         ]);
 
         return DB::transaction(function () use ($request, $validated) {
-            // Prepara os dados para o método interno
             $data = [
                 'player1_id' => $request->user()->id,
-                'player2_id' => null, // Na criação via store, ainda não há P2
+                'player2_id' => null,
                 'type'       => $validated['type'],
                 'stake'      => $validated['stake']
             ];
 
-            // Chama o método interno que já lida com pagamentos e criação
             $match = $this->createMatch($data);
 
             return new GameMatchResource($match->load('player1'));
@@ -68,7 +69,9 @@ class GameMatchController extends Controller
     }
 
     /**
-     * G3: ATUALIZAÇÃO E PROGRESSO (Admin ou Fallback)
+     * G3: ATUALIZAÇÃO E PROGRESSO.
+     * Este bloco permite atualizar manualmente o estado da partida ou o registo de marcas (marks).
+     * Essencial para a gestão administrativa (G5) ou para lidar com entradas tardias de jogadores no sistema.
      */
     public function update(Request $request, GameMatch $gameMatch)
     {
@@ -82,13 +85,13 @@ class GameMatchController extends Controller
 
         return DB::transaction(function () use ($validated, $gameMatch) {
 
-            // 1. Entrada do Player 2 (Fallback HTTP)
+            // Lógica para permitir que o segundo jogador se junte à partida.
             if (isset($validated['player2_user_id']) && !$gameMatch->player2_user_id) {
                 $player2 = User::findOrFail($validated['player2_user_id']);
                 $this->joinMatch($gameMatch, $player2);
             }
 
-            // 2. Atualização de Estado e Vencedor
+            // Verifica se a partida deve ser encerrada e o prémio pago ao vencedor.
             $winnerId = $validated['winner_user_id'] ?? null;
             $newStatus = $validated['status'] ?? $gameMatch->status;
 
@@ -96,7 +99,7 @@ class GameMatchController extends Controller
                 $this->processMatchEnd($gameMatch, $winnerId);
             }
 
-            // 3. Atualização Manual de Marcas
+            // Atualização manual de marcas (marks), com o limite de 4 para a vitória.
             if (isset($validated['player1_marks'])) $gameMatch->player1_marks = $validated['player1_marks'];
             if (isset($validated['player2_marks'])) $gameMatch->player2_marks = $validated['player2_marks'];
 
@@ -107,11 +110,10 @@ class GameMatchController extends Controller
         });
     }
 
-    // --- MÉTODOS AUXILIARES E LÓGICA DE NEGÓCIO ---
-
     /**
-     * Atualiza as marcas da Match com base no resultado de uma ronda (Game).
-     * Invocado pelo GameController::completeGame.
+     * Lógica de Progressão de Marcas (Marks).
+     * Este bloco traduz a pontuação de cada jogo (vaza) em marcas para a partida:
+     * 61-90 pontos = 1 marca; 91-119 = 2 marcas (capote); 120 = 4 marcas (bandeira).
      */
     public function updateMatchProgress(Game $game, array $roundResults)
     {
@@ -120,7 +122,6 @@ class GameMatchController extends Controller
         $p1Points = $roundResults['player1_points'];
         $p2Points = $roundResults['player2_points'];
 
-        // 1. Calcular Marcas (Regras: 120->4, 91->2, 61->1)
         if ($p1Points > $p2Points) {
             $marks = ($p1Points == 120) ? 4 : (($p1Points >= 91) ? 2 : 1);
             $match->player1_marks += $marks;
@@ -128,9 +129,8 @@ class GameMatchController extends Controller
             $marks = ($p2Points == 120) ? 4 : (($p2Points >= 91) ? 2 : 1);
             $match->player2_marks += $marks;
         }
-        // Se for empate (60-60), ninguém ganha marcas.
 
-        // 2. Verificar Vitória da Match (4 Marcas)
+        // Verifica se algum jogador atingiu ou ultrapassou as 4 marcas necessárias para vencer a partida.
         $matchWinnerId = null;
         if ($match->player1_marks >= 4) {
             $matchWinnerId = $match->player1_user_id;
@@ -138,7 +138,6 @@ class GameMatchController extends Controller
             $matchWinnerId = $match->player2_user_id;
         }
 
-        // 3. Persistir ou Encerrar
         if ($matchWinnerId) {
             $this->processMatchEnd($match, $matchWinnerId);
         } else {
@@ -147,32 +146,33 @@ class GameMatchController extends Controller
     }
 
     /**
-     * Lógica de entrada do Player 2 numa Match existente.
+     * G3: Adesão do Player 2.
+     * Garante que o stake (aposta) é cobrado ao segundo jogador ao entrar, iniciando a contagem de tempo oficial.
      */
     public function joinMatch(GameMatch $match, User $player2)
     {
-        if ($match->player2_user_id) return; // Já está ocupada
+        if ($match->player2_user_id) return;
 
-        // Cobrar Stake ao P2
+        // G2: Processa o débito da aposta no saldo do utilizador.
         $this->transactionService->process($player2, 'Match stake', -$match->stake, null, $match->id);
 
         $match->update([
             'player2_user_id' => $player2->id,
             'status' => 'Playing',
-            'began_at' => now(), // Reinicia o contador de tempo quando o jogo realmente começa
+            'began_at' => now(),
         ]);
     }
 
     /**
-     * Lógica centralizada de criação de Match.
-     * Suporta criação "Pending" (só P1) ou "Playing" (P1 e P2).
+     * Lógica Centralizada de Criação.
+     * Inicializa a partida com os dois jogadores e cobra as apostas iniciais de ambos.
      */
     public function createMatch(array $data)
     {
         $p1 = User::findOrFail($data['player1_id']);
-        $p2 = User::findOrFail($data['player2_id']); // Obrigatório
+        $p2 = User::findOrFail($data['player2_id']);
 
-        // Cobrança imediata a ambos
+        // G2: Débito automático das moedas de aposta antes do início.
         $this->transactionService->process($p1, 'Match stake', -$data['stake']);
         $this->transactionService->process($p2, 'Match stake', -$data['stake']);
 
@@ -180,7 +180,7 @@ class GameMatchController extends Controller
             'type'            => $data['type'],
             'player1_user_id' => $p1->id,
             'player2_user_id' => $p2->id,
-            'status'          => 'Playing', // Nasce logo a jogar
+            'status'          => 'Playing',
             'began_at'        => now(),
             'stake'           => $data['stake'],
             'player1_marks'   => 0,
@@ -189,7 +189,8 @@ class GameMatchController extends Controller
     }
 
     /**
-     * Encerra a partida, define vencedor/perdedor e processa o pagamento.
+     * Encerramento da Partida e Pagamento de Prémios.
+     * Este bloco define o vencedor final e paga o prémio (soma das apostas menos 1 moeda de comissão para a plataforma).
      */
     private function processMatchEnd(GameMatch $match, $winnerId)
     {
@@ -205,7 +206,7 @@ class GameMatchController extends Controller
             $match->total_time = Carbon::parse($match->began_at)->diffInSeconds(now());
         }
 
-        // Prémio: Soma dos Stakes - 1 moeda de comissão
+        // G2/G3: Cálculo do prémio vencedor = (Stake x 2) - 1 moeda de comissão.
         $prize = ($match->stake * 2) - 1;
         $winner = User::find($winnerId);
 
@@ -216,7 +217,7 @@ class GameMatchController extends Controller
                 $prize,
                 null,
                 $match->id,
-                ['commission' => 1]
+                ['commission' => 1] // Detalhe técnico da transação para auditoria em G2
             );
         }
 

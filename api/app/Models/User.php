@@ -15,22 +15,24 @@ class User extends Authenticatable
 
     /**
      * G1/G5: Atributos preenchíveis em massa.
-     * Inclui campos para o sistema de moedas e controlo administrativo.
+     * Este bloco define os campos necessários para o registo (G1), gestão de moedas (G2)
+     * e o controlo administrativo de bloqueios (G5).
      */
     protected $fillable = [
-        'name',
-        'email',
-        'password',
-        'nickname',
-        'type',                  // 'P' (Player) ou 'A' (Admin)
-        'blocked',               // 0 ou 1
-        'photo_avatar_filename',
-        'coins_balance',         // G2: Saldo atualizado via transações
-        'custom',                // JSON para metadados extra
+        'name',                  // Nome completo do utilizador
+        'email',                 // Endereço de email único (credencial)
+        'password',              // Hashed password
+        'nickname',              // Nickname único para jogos e leaderboards
+        'type',                  // 'P' para Jogador ou 'A' para Administrador
+        'blocked',               // Indica se o acesso está suspenso pela administração
+        'photo_avatar_filename', // Nome do ficheiro da foto ou avatar
+        'coins_balance',         // G2: Saldo atual de moedas (exclusivo para jogadores)
+        'custom',                // Campo JSON para dados adicionais e extensões
     ];
 
     /**
      * NF7: Atributos omitidos em respostas JSON por segurança.
+     * Este bloco garante a proteção de dados sensíveis e credenciais de acesso.
      */
     protected $hidden = [
         'password',
@@ -39,6 +41,7 @@ class User extends Authenticatable
 
     /**
      * Conversão de tipos (Casts).
+     * Garante a integridade dos dados ao converter valores da BD para tipos nativos do PHP.
      */
     protected function casts(): array
     {
@@ -54,7 +57,8 @@ class User extends Authenticatable
     // --- RELACIONAMENTOS ---
 
     /**
-     * G2: Histórico de transações (Créditos e Débitos).
+     * G2: Histórico de transações de moedas.
+     * Regista todos os bónus, compras, taxas de jogo e prémios ganhos.
      */
     public function coinTransactions(): HasMany
     {
@@ -62,7 +66,8 @@ class User extends Authenticatable
     }
 
     /**
-     * G2: Detalhes das compras de moedas (Euros -> Moedas).
+     * G2: Detalhes das compras de moedas.
+     * Associa as transações de moedas aos pagamentos reais processados em Euros.
      */
     public function coinPurchases(): HasMany
     {
@@ -71,6 +76,7 @@ class User extends Authenticatable
 
     /**
      * G4: Jogos iniciados pelo utilizador.
+     * Regista jogos multiplayer onde o utilizador foi o criador (Player 1).
      */
     public function gamesAsPlayer1(): HasMany
     {
@@ -79,6 +85,7 @@ class User extends Authenticatable
 
     /**
      * G4: Jogos onde participou como convidado.
+     * Regista jogos multiplayer onde o utilizador se juntou a um lobby existente (Player 2).
      */
     public function gamesAsPlayer2(): HasMany
     {
@@ -87,6 +94,7 @@ class User extends Authenticatable
 
     /**
      * G4: Partidas (sets de jogos) ganhas.
+     * Contabiliza as vitórias em partidas completas (onde atingiu as 4 marcas).
      */
     public function wonMatches(): HasMany
     {
@@ -97,6 +105,7 @@ class User extends Authenticatable
 
     /**
      * G5: Verifica privilégios administrativos.
+     * Essencial para autorizar o acesso a ferramentas de gestão e monitorização global.
      */
     public function isAdmin(): bool
     {
@@ -104,8 +113,8 @@ class User extends Authenticatable
     }
 
     /**
-     * G5: Verifica se o jogador pode realizar ações financeiras.
-     * Administradores não podem ter moedas.
+     * G5: Verifica se o utilizador pode ter saldo de moedas.
+     * Administradores estão proibidos de possuir moedas ou jogar.
      */
     public function canHaveCoins(): bool
     {

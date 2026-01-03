@@ -12,31 +12,33 @@ class CoinTransaction extends Model
     use HasFactory;
 
     /**
-     * Tabela associada ao modelo.
+     * Tabela associada ao modelo conforme o esquema oficial fornecido.
      */
     protected $table = 'coin_transactions';
 
     /**
-     * Desativamos os timestamps padrão (created_at/updated_at).
-     * A tabela utiliza 'transaction_datetime' conforme o esquema oficial.
+     * Desativação dos timestamps padrão do Laravel.
+     * A tabela utiliza a coluna 'transaction_datetime' para registar o momento exato do movimento.
      */
     public $timestamps = false;
 
     /**
-     * Atributos preenchíveis em massa.
+     * Atributos preenchíveis em massa (Mass Assignment).
+     * Este bloco permite registar bónus, taxas de jogo e prémios de forma eficiente.
      */
     protected $fillable = [
-        'user_id',
-        'coin_transaction_type_id',
-        'transaction_datetime',
-        'coins',    // G2: Valor positivo para créditos, negativo para débitos.
-        'game_id',  // G3: Associado a um jogo individual (ex: game fee).
-        'match_id', // G3: Associado a uma partida (ex: match stake).
-        'custom',
+        'user_id',                  // ID do proprietário da transação
+        'coin_transaction_type_id', // Tipo de movimento (Ex: 'Bonus', 'Game payout')
+        'transaction_datetime',     // Data e hora da ocorrência
+        'coins',                    // G2: Créditos (positivos) ou débitos (negativos)
+        'game_id',                  // G3: Ligação a um jogo individual
+        'match_id',                 // G3: Ligação a uma partida completa
+        'custom',                   // JSON para dados adicionais ou metadados da equipa
     ];
 
     /**
      * Conversão de tipos (Casts).
+     * Garante que os valores inteiros de moedas e campos JSON sejam tratados corretamente pelo PHP.
      */
     protected function casts(): array
     {
@@ -51,7 +53,8 @@ class CoinTransaction extends Model
 
     /**
      * O utilizador proprietário da transação.
-     * NF7: withTrashed() garante que o histórico financeiro não se perde se o user for removido.
+     * NF7/G5: O uso de withTrashed() garante que o registo financeiro é preservado mesmo
+     * após o soft-delete da conta do jogador.
      */
     public function user(): BelongsTo
     {
@@ -59,7 +62,8 @@ class CoinTransaction extends Model
     }
 
     /**
-     * Define o tipo de transação (Crédito/Débito) e a sua origem.
+     * Define a natureza da transação (Crédito ou Débito).
+     * Permite identificar a origem do movimento (ex: Welcome Bonus) conforme as regras de negócio.
      */
     public function transaction_type(): BelongsTo
     {
@@ -67,7 +71,8 @@ class CoinTransaction extends Model
     }
 
     /**
-     * Se for uma compra de moedas, liga-se aos detalhes do pagamento (C3).
+     * G2: Ligação aos detalhes de pagamento externo.
+     * Se a transação for do tipo 'Coin purchase', este bloco fornece acesso aos dados de euros e referências.
      */
     public function purchase(): HasOne
     {
@@ -75,7 +80,8 @@ class CoinTransaction extends Model
     }
 
     /**
-     * O jogo que originou esta transação (G3).
+     * G3: O jogo individual associado ao movimento.
+     * Utilizado para registar taxas de entrada (2 moedas) ou prémios de vitória (3, 4 ou 6 moedas).
      */
     public function game(): BelongsTo
     {
@@ -83,7 +89,8 @@ class CoinTransaction extends Model
     }
 
     /**
-     * A partida (set de jogos) que originou esta transação (G3).
+     * G3: A partida (match) associada ao movimento.
+     * Utilizado para registar o stake da partida e o payout final após as 4 marcas.
      */
     public function gameMatch(): BelongsTo
     {

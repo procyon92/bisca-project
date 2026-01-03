@@ -10,47 +10,75 @@ class GameMatchResource extends JsonResource
 {
     /**
      * G4/NF2: Transforma o modelo GameMatch num array JSON estruturado.
-     * Garante que o Frontend recebe tipos de dados consistentes (Integers e Floats).
+     * Este bloco garante que o cliente Vue.js recebe tipos de dados consistentes (Integers e Floats),
+     * facilitando a renderização de pontuações e históricos na SPA.
      *
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
     {
         return [
+            // Identificador único da partida.
             'id' => $this->id,
 
-            // Tipo de variante: '3' ou '9' cartas
+            /** * Variante da Bisca: '3' (Bisca de 3) ou '9' (Bisca de 9).
+             * Essencial para cumprir o suporte obrigatório a ambas as variantes.
+             */
             'type' => (string) $this->type,
 
-            // Estado: 'Pending', 'Playing', 'Ended', 'Interrupted'
+            /**
+             * Estado da Partida: 'Pending', 'Playing', 'Ended' ou 'Interrupted'.
+             * Permite ao Frontend gerir o fluxo de navegação e exibição no Lobby.
+             */
             'status' => $this->status,
 
-            // G3: Valor da aposta individual (Stake)
+            /**
+             * G3: Valor da aposta individual (Stake).
+             * Representa o montante que cada jogador apostou para entrar na partida.
+             */
             'stake' => (int) $this->stake,
 
-            // Relacionamentos: Usamos UserResource para expor o coins_balance atualizado
+            /**
+             * Relacionamentos: Utiliza UserResource para expor os perfis dos jogadores.
+             * Garante que o coins_balance e o nickname estão atualizados na interface.
+             */
             'player1' => new UserResource($this->whenLoaded('player1')),
             'player2' => new UserResource($this->whenLoaded('player2')),
             'winner' => new UserResource($this->whenLoaded('winner')),
             'loser' => new UserResource($this->whenLoaded('loser')),
 
-            // G3: Marcas (Riscas) - O primeiro a chegar a 4 ganha a Match
+            /**
+             * G3/G4: Marcas (Marks ou Riscas).
+             * O vencedor da partida é o primeiro a atingir 4 marcas.
+             */
             'player1_marks' => (int) ($this->player1_marks ?? 0),
             'player2_marks' => (int) ($this->player2_marks ?? 0),
 
-            // Pontuação acumulada (Soma dos pontos das vazas capturadas)
+            /**
+             * Pontuação Acumulada.
+             * Soma total de pontos capturados em todos os jogos que compõem a partida.
+             */
             'player1_points' => (int) ($this->player1_points ?? 0),
             'player2_points' => (int) ($this->player2_points ?? 0),
 
-            // G4: Datas formatadas para consistência no Frontend
+            /**
+             * G4: Dados Temporais para Histórico.
+             * Formatação uniforme para visualização de cronologia e duração total.
+             */
             'began_at' => $this->began_at ? Carbon::parse($this->began_at)->format('Y-m-d H:i:s') : null,
             'ended_at' => $this->ended_at ? Carbon::parse($this->ended_at)->format('Y-m-d H:i:s') : null,
             'total_time' => $this->total_time ? (float) $this->total_time : 0,
 
-            // Coleção de jogos individuais se estiverem carregados
+            /**
+             * Detalhes dos Jogos Individuais.
+             * Permite listar cada vaza ou jogo isolado que ocorreu dentro desta partida.
+             */
             'games' => GameResource::collection($this->whenLoaded('games')),
 
-            // NF7: Dados customizáveis (JSON)
+            /**
+             * NF7: Metadados Customizáveis.
+             * Campo JSON para armazenar informações extra definidas pela equipa.
+             */
             'custom' => $this->custom,
         ];
     }
