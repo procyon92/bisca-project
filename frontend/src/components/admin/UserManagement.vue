@@ -251,7 +251,8 @@ const deleteUser = async () => {
 // Constrói o URL da foto ou gera um avatar baseado no nome para melhor UX (NF5)
 const getAvatarUrl = (user) => {
   if (user.photo_avatar_filename) {
-    return `http://localhost:8000/storage/photos_avatars/${user.photo_avatar_filename}`
+    const baseURL = import.meta.env.VITE_API_URL.replace(/\/api$/, '');
+    return `${baseURL}/storage/photos_avatars/${user.photo_avatar_filename}`
   }
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=random`
 }

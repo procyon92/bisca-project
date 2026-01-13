@@ -449,8 +449,9 @@ const formatTime = (d) =>
   d ? new Date(d).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) : ''
 
 const getAvatarUrl = (user) => {
-  if (user?.photo_avatar_filename)
-    return `http://localhost:8000/api/files/photos_avatars/${user.photo_avatar_filename}`
+  if (user?.photo_avatar_filename) {
+    const baseURL = import.meta.env.VITE_API_URL.replace(/\/api$/, '');    return `${baseURL}/storage/photos_avatars/${user.photo_avatar_filename}`
+  }
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.nickname || 'U')}&background=random`
 }
 

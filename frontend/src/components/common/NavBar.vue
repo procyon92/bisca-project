@@ -119,7 +119,7 @@ const userPhotoUrl = computed(() => {
 
   // 2. Construção manual via storage local se disponível
   if (user?.photo_avatar_filename) {
-    return `http://localhost:8000/storage/photos_avatars/${user.photo_avatar_filename}`
+    const baseURL = import.meta.env.VITE_API_URL.replace(/\/api$/, '');    return `${baseURL}/storage/photos_avatars/${user.photo_avatar_filename}`
   }
 
   // 3. Fallback visual para garantir usabilidade (NF5)

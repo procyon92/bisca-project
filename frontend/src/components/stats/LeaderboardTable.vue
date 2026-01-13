@@ -97,8 +97,7 @@ const formatValue = (val) => {
  */
 const getAvatarUrl = (user) => {
   if (user.photo_avatar_filename) {
-    // Referência ao storage configurado no backend (NF2/NF8).
-    return `http://localhost:8000/storage/photos_avatars/${user.photo_avatar_filename}`
+    const baseURL = import.meta.env.VITE_API_URL.replace(/\/api$/, '');    return `${baseURL}/storage/photos_avatars/${user.photo_avatar_filename}`
   }
   const name = user.nickname || 'U'
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&size=128&bold=true`

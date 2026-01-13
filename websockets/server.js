@@ -78,7 +78,7 @@ io.on("connection", (socket) => {
  * 4. Inicialização do Servidor
  * Define o porto e o host, garantindo que o servidor escuta em todas as interfaces de rede.
  */
-const PORT = process.env.SOCKET_PORT || 8080;
+const PORT = 3000;
 const HOST = "0.0.0.0";
 
 httpServer.listen(PORT, HOST, () => {

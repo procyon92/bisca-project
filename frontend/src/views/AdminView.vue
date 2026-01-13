@@ -341,8 +341,9 @@ const tabs = [
  * G1: Resolve o URL da foto ou avatar para exibir na lista administrativa.
  */
 const getAvatarUrl = (user) => {
-  if (user.photo_avatar_filename)
-    return `http://localhost:8000/api/files/photos_avatars/${user.photo_avatar_filename}`
+  if (user.photo_avatar_filename) {
+    const baseURL = import.meta.env.VITE_API_URL.replace(/\/api$/, '');    return `${baseURL}/storage/photos_avatars/${user.photo_avatar_filename}`
+  }
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(user.nickname || user.name)}&background=random`
 }
 
